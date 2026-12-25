@@ -1,0 +1,27 @@
+{
+  "name": "couple-kitchen",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "둘이서 한 주방 — 부부 협동 요리 게임",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && wrangler dev --ip 0.0.0.0 --port 8787",
+    "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.server.json",
+    "test": "vitest run",
+    "smoke": "npm run build && node scripts/smoke.ts",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@fontsource/jua": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

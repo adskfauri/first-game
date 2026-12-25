@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>둘이서 한 주방</title>
+<meta name="description" content="폰 두 대로 함께하는 부부 협동 요리 게임">
+<meta name="theme-color" content="#ff8a5c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/jua.css">
+<link rel="stylesheet" href="%CSS%">
+</head>
+<body>
+<div id="app">
+  <section id="loading" class="screen center on">
+    <div class="pot-load">🍳</div>
+    <p id="loadingText">주방 문 여는 중…</p>
+    <button id="loadingCancel" class="btn ghost" hidden>처음으로</button>
+  </section>
+
+  <section id="title" class="screen">
+    <div class="title-in">
+      <div class="logo">
+        <canvas id="logoArt" width="560" height="300" aria-hidden="true"></canvas>
+        <h1>둘이서 <b>한 주방</b></h1>
+        <p>폰 두 대로 함께하는 협동 요리 게임</p>
+      </div>
+      <form id="loginCard" class="card title-card">
+        <label class="field"><span>닉네임</span><input id="name" name="username" maxlength="10" placeholder="2~10자" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="next"></label>
+        <label class="field"><span>PIN 번호</span><input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="숫자 4자리" autocomplete="off" enterkeyhint="go"></label>
+        <button id="login" type="button" class="btn primary big">입장하기</button>
+        <p class="hint">처음이면 새로 만들고, 전에 쓰던 닉네임이면 기록을 불러와요.</p>
+        <p id="loginErr" class="err" role="alert"></p>
+      </form>
+      <div id="newCard" class="card title-card" hidden>
+        <p class="ask"><b id="newName"></b> 님은 처음이시네요!<br>이 닉네임으로 새로 만들까요?</p>
+        <p class="hint">PIN은 다시 알려 드릴 수 없으니 꼭 기억해 주세요.</p>
+        <button id="newYes" class="btn primary big">새로 만들기</button>
+        <button id="newNo" class="btn ghost">닉네임 고치기</button>
+      </div>
+      <div id="homeCard" class="card title-card" hidden>
+        <div class="prof"><div><b id="pName"></b><small id="pInfo"></small><small id="pBadges" class="pb"></small></div><button id="logout" class="btn ghost small">나가기</button></div>
+        <button id="rejoin" class="btn yellow" hidden></button>
+        <button id="create" class="btn primary big">방 만들기</button>
+        <div class="join-row">
+          <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="방 코드 5자리" autocomplete="off" aria-label="방 코드" enterkeyhint="go">
+          <button id="join" class="btn blue">입장</button>
+        </div>
+        <button id="solo" class="btn ghost">혼자 연습하기</button>
+        <p id="homeErr" class="err" role="alert"></p>
+      </div>
+    </div>
+    <div class="corner"><button class="icon-btn" data-toggle="mute"></button><button class="icon-btn" data-toggle="vib"></button></div>
+  </section>
+
+  <section id="lobby" class="screen">
+    <div class="lobby-in">
+      <div class="lobby-left">
+        <div class="lobby-top">
+          <button id="lobbyLeave" class="btn ghost small">← 나가기</button>
+          <div class="grow"></div>
+          <button class="icon-btn" data-toggle="mute"></button><button class="icon-btn" data-toggle="vib"></button>
+        </div>
+        <div id="codeCard" class="card code-card">
+          <div><small>방 코드</small><strong id="roomCode">00000</strong></div>
+          <button id="share" class="btn yellow small">초대 링크 보내기</button>
+        </div>
+        <div id="slots" class="slots"></div>
+        <button id="ready" class="btn primary big">준비 완료!</button>
+      </div>
+      <div class="lobby-right">
+        <div id="stages" class="stages"></div>
+        <div class="card stage-info">
+          <p id="stageTip"></p>
+          <div id="menu" class="menu"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="game" class="screen">
+    <canvas id="cv"></canvas>
+    <div id="stickZone"></div>
+    <div id="stick"><div id="knob"></div></div>
+    <div class="hud">
+      <div id="orders" class="orders"></div>
+      <div class="hud-right">
+        <div class="score"><span id="score">0</span><small id="stars"></small></div>
+        <div id="timer" class="timer">0:00</div>
+        <button id="pauseBtn" class="icon-btn" aria-label="일시정지">Ⅱ</button>
+      </div>
+    </div>
+    <div id="netWarn" class="net-warn" hidden>연결이 불안정해요…</div>
+    <div class="pings" id="pings">
+      <button id="ping0" class="ping">👀<span>여기 봐!</span></button>
+      <button id="ping1" class="ping hot">❗<span>이거 먼저!</span></button>
+    </div>
+    <button id="dash" class="pad dash">대시</button>
+    <button id="act" class="pad act"><span id="actLabel">집기</span></button>
+    <div id="count" class="count" hidden><div id="countIntro"></div><strong id="countNum"></strong></div>
+  </section>
+
+  <section id="pause" class="overlay">
+    <div class="card dialog">
+      <h2 id="pauseTitle">잠깐 쉬는 중</h2>
+      <p id="pauseText"></p>
+      <div id="pauseMenu" class="menu"></div>
+      <div class="row">
+        <button id="resume" class="btn primary">계속하기</button>
+        <button id="alone" class="btn yellow">혼자 계속하기</button>
+        <button id="pauseRetry" class="btn blue">다시 시작</button>
+        <button id="pauseLobby" class="btn ghost">그만하고 로비로</button>
+      </div>
+      <div class="row slim"><button class="icon-btn" data-toggle="mute"></button><button class="icon-btn" data-toggle="vib"></button></div>
+    </div>
+  </section>
+
+  <section id="result" class="overlay">
+    <div class="card dialog result">
+      <div class="res-left">
+        <h2 id="resTitle"></h2>
+        <div id="resStars" class="res-stars"></div>
+        <div class="res-score"><strong id="resScore">0</strong><span>점</span><em id="resBest" hidden>최고 기록!</em></div>
+        <div id="resStats" class="res-stats"></div>
+      </div>
+      <div class="res-right">
+        <div id="badges" class="badges"></div>
+        <div class="row">
+          <button id="resRetry" class="btn primary">다시 도전</button>
+          <button id="resNext" class="btn blue">다음 스테이지</button>
+          <button id="resLobby" class="btn ghost">로비로</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="lost" class="overlay">
+    <div class="card dialog">
+      <div class="spin"></div>
+      <h2>연결이 끊겼어요</h2>
+      <p>같은 자리로 다시 연결하고 있어요. 라운드는 멈춰 있으니 걱정 마세요.</p>
+      <button id="lostQuit" class="btn ghost">처음으로</button>
+    </div>
+  </section>
+
+  <section id="rotate" class="overlay">
+    <div class="card dialog">
+      <div class="phone">📱</div>
+      <h2>폰을 가로로 돌려 주세요</h2>
+      <p>주방이 넓어서 가로 화면이 필요해요.</p>
+      <button id="forceRotate" class="btn yellow">회전이 안 돼요 (화면만 돌리기)</button>
+    </div>
+  </section>
+  <div id="toast" role="status"></div>
+</div>
+<noscript>이 게임은 자바스크립트가 필요해요.</noscript>
+<script type="module" src="%JS%"></script>
+</body>
+</html>
