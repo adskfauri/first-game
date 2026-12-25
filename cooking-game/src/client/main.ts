@@ -6,8 +6,10 @@ import type { ClientMsg, RoomInfo, ServerMsg } from '../shared/protocol.ts';
 import { applyMute, buzz, hurryMusic, sfx, startMusic, stopMusic, unlock } from './audio.ts';
 import { Input } from './input.ts';
 import { LocalTransport, WsTransport, type LinkState, type Transport } from './net.ts';
-import { PCOL, Renderer } from './render.ts';
-import { sprite, spriteUrl } from './sprites.ts';
+import { LOOK } from './chef3d.ts';
+import { disable3dIcons, icon, iconUrl } from './icons.ts';
+import { Renderer } from './render.ts';
+import { Renderer3D } from './render3d.ts';
 import { loadSession, recordSolo, save, saveSession, soloOf, store, type Session } from './storage.ts';
 import { GameView } from './view.ts';
 
@@ -19,10 +21,28 @@ function h(tag: string, cls = '', text = '', ...kids: (HTMLElement | null)[]): H
   for (const k of kids) if (k) e.append(k);
   return e;
 }
-const img = (key: string, cls = '') => { const i = document.createElement('img'); i.src = spriteUrl(key); i.alt = ''; i.draggable = false; if (cls) i.className = cls; return i; };
+const img = (key: string, cls = '') => { const i = document.createElement('img'); i.src = iconUrl(key); i.alt = ''; i.draggable = false; if (cls) i.className = cls; return i; };
 
 const app = $('app');
-const renderer = new Renderer($<HTMLCanvasElement>('cv'));
+// 기본은 3D. WebGL2를 못 쓰는 기기에서만 예전 2D 화면으로 돌린다
+let renderer = makeRenderer();
+function makeRenderer(tier?: number): Renderer | Renderer3D {
+  if (document.createElement('canvas').getContext('webgl2')) try { return new Renderer3D($<HTMLCanvasElement>('cv'), $<HTMLCanvasElement>('ui'), tier); } catch { freshCanvas(); }
+  disable3dIcons();
+  return new Renderer($<HTMLCanvasElement>('cv'));
+}
+/** 한 번 쓴 캔버스는 다른 방식으로 다시 쓸 수 없어 새것으로 바꾼다 */
+function freshCanvas() { const o = $<HTMLCanvasElement>('cv'), c = document.createElement('canvas'); c.id = 'cv'; o.replaceWith(c); }
+/** 앱 전환 등으로 WebGL이 끊긴 뒤 스스로 돌아오지 못하면 새로 만든다 */
+let lostFor = 0;
+function reviveRenderer(dt: number) {
+  if (!(renderer instanceof Renderer3D) || !renderer.lost) { lostFor = 0; return; }
+  if ((lostFor += dt) < 2) return;
+  lostFor = 0;
+  const names = renderer.names, tier = Math.min(2, renderer.quality.tier + 1);
+  renderer.dispose(); freshCanvas();
+  renderer = makeRenderer(tier); renderer.names = names; laid = ''; layout();
+}
 const input = new Input($('stickZone'), $('stick'), $('knob'), $('act'), $('dash'), [$('ping0'), $('ping1')]);
 
 let link: Transport | null = null;
@@ -287,7 +307,7 @@ $('lostQuit').onclick = () => quit();
 function drawLogo() {
   const c = $<HTMLCanvasElement>('logoArt'), g = c.getContext('2d')!;
   g.clearRect(0, 0, 560, 300);
-  const put = (k: string, x: number, y: number, s: number, r = 0) => { g.save(); g.translate(x, y); g.rotate(r); g.drawImage(sprite(k, s), -s / 2, -s / 2); g.restore(); };
+  const put = (k: string, x: number, y: number, s: number, r = 0) => { g.save(); g.translate(x, y); g.rotate(r); g.drawImage(icon(k), -s / 2, -s / 2, s, s); g.restore(); };
   put('dish:burger3', 280, 165, 230); put('dish:tteokbokki', 120, 190, 170, -0.08); put('dish:pasta1', 440, 190, 170, 0.08);
   put('dish:kimbap2', 200, 76, 118, -0.15); put('dish:salad3', 366, 74, 118, 0.15); put('icon:knife', 46, 90, 80, -0.3); put('icon:pan', 516, 84, 84, 0.2);
 }
@@ -311,7 +331,7 @@ function renderLobby() {
   $('roomCode').textContent = code;
   $('slots').replaceChildren(...r.players.map((p, i) => {
     const e = h('div', `slot${p ? '' : ' empty'}${p?.ready ? ' ready' : ''}`);
-    const dot = h('i'); dot.style.background = PCOL[i]!.main;
+    const dot = h('i'); dot.style.background = LOOK[i]!.main;
     e.append(dot, h('span', 'nm', p ? p.name + (i === me && !solo ? ' (나)' : '') : '상대를 기다리는 중…'));
     if (p) e.append(h('span', 'st', !p.online ? '자리 비움' : p.ready ? '준비 완료' : solo ? '연습 모드' : '준비 중'));
     return e;
@@ -375,7 +395,7 @@ function showResult(r: Result) {
   $('resStats').replaceChildren(...[`서빙 ${r.served}접시`, `팁 ${r.tips}점`, `최고 콤보 x${r.bestCombo}`].map((t) => h('span', '', t)));
   $('badges').replaceChildren(...r.badges.map((b, i) => {
     const e = h('div', 'badge', '', h('span', 'em', b.emoji), h('div', '', '', h('small', '', `${room?.players[i]?.name ?? '나'} 님의 배지`), h('b', '', b.title), h('p', '', b.line)));
-    e.style.borderColor = PCOL[i]!.main; return e;
+    e.style.borderColor = LOOK[i]!.main; return e;
   }));
   const hasNext = r.stage + 1 < STAGES.length;
   $('resNext').hidden = !hasNext || r.stage + 1 > r.unlocked;
@@ -502,6 +522,7 @@ function frame(now: number) {
   if (screen === 'game' && view) {
     if (room?.phase === 'playing') pushInput();
     view.update(dt);
+    reviveRenderer(dt);
     renderer.draw(view, dt);
     hud(view);
     if (view.phase === 'playing') ended = false;
@@ -518,5 +539,6 @@ const invited = inviteCode();
 codeEl.value = invited;
 if (auth && invited) connect(invited); // 새로고침 → 바로 복귀
 else { logout(); showTitle(); }
-void document.fonts?.load('20px Jua', '가1').then(() => renderer.setStage(0)).catch(() => {});
+// 캔버스에 쓰는 글자는 글꼴 조각이 먼저 와 있어야 제대로 그려진다
+void document.fonts?.load('20px Jua', `${STAGES.map((s) => s.name).join('')}완성!타기직전꾹눌러살려요아직낼수없어요콤보여기봐이거먼저x+0123456789`).then(() => renderer.setStage(view?.stage ?? 0)).catch(() => {});
 requestAnimationFrame(frame);
