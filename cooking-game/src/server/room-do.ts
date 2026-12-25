@@ -1,8 +1,17 @@
 import { DurableObject } from 'cloudflare:workers';
+import { nickKey } from '../shared/profile.ts';
 import { MAX_MSG, parseClient, type ServerMsg } from '../shared/protocol.ts';
-import { RoomCore, TICK, type RoomSave } from '../shared/room.ts';
+import { RoomCore, TICK, type Pending, type RoomSave } from '../shared/room.ts';
 
-export interface Env { ASSETS: Fetcher; ROOM: DurableObjectNamespace<RoomDO> }
+import type { ProfileDO } from './profile-do.ts';
+
+export interface Env {
+  ASSETS: Fetcher;
+  ROOM: DurableObjectNamespace<RoomDO>;
+  PROFILE: DurableObjectNamespace<ProfileDO>;
+  /** 로컬 점검용 라운드 길이(초). 배포 설정에는 넣지 않는다 */
+  ROUND_SECONDS?: string;
+}
 
 const EMPTY_TTL = 30 * 60_000; // 아무도 없으면 30분 뒤 방 삭제
 const SAVE_EVERY = 5_000; // 플레이 중 저장 간격
@@ -11,7 +20,7 @@ const IDLE_SILENCE = 25_000; // 로비에서 ping이 끊긴 소켓 판정
 const MAX_MSGS_PER_SEC = 80;
 const FLOOD_MSGS_PER_SEC = 400;
 
-interface Conn { slot: number; last: number; winStart: number; count: number }
+interface Conn { slot: number; joining?: boolean; last: number; winStart: number; count: number }
 
 /** 방 코드 하나 = Durable Object 하나. 게임 상태는 전부 여기서 결정한다. */
 export class RoomDO extends DurableObject<Env> {
@@ -37,13 +46,14 @@ export class RoomDO extends DurableObject<Env> {
     }
     this.core = this.makeCore(JSON.parse(row.data) as RoomSave);
     this.core.markRestored(online);
+    ctx.waitUntil(this.flush());
   }
 
-  private makeCore(init: RoomSave | { code: string; solo: boolean }) {
+  private makeCore(init: RoomSave | { code: string; solo: boolean; uid: string }) {
     return new RoomCore(init, {
       out: (slot, msg) => this.send(slot, msg),
-      token: () => crypto.randomUUID(),
       seed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
+      roundTime: Number(this.env.ROUND_SECONDS) || 0,
     });
   }
 
@@ -57,7 +67,7 @@ export class RoomDO extends DurableObject<Env> {
 
   async create(code: string): Promise<boolean> {
     if (this.core) return false;
-    this.core = this.makeCore({ code, solo: false });
+    this.core = this.makeCore({ code, solo: false, uid: crypto.randomUUID() });
     this.save();
     await this.ctx.storage.setAlarm(Date.now() + EMPTY_TTL);
     return true;
@@ -95,9 +105,21 @@ export class RoomDO extends DurableObject<Env> {
     if (!m) return;
 
     if (m.t === 'join') {
-      if (c.slot >= 0) return;
+      if (c.slot >= 0 || c.joining) return;
+      c.joining = true;
+      // 로그인으로 받은 세션을 프로필 저장소에서 확인한다. 이름만 대고 들어올 수는 없다
+      const id = nickKey(m.name);
+      const profile = await this.env.PROFILE.getByName(id).verify(m.session).catch(() => undefined);
+      c.joining = false;
+      if (!this.conns.has(ws) || this.core !== core) return;
+      if (!profile) {
+        this.conns.delete(ws);
+        if (profile === null) this.fail(ws, 'auth', '로그인이 만료됐어요. PIN을 다시 입력해 주세요.');
+        else ws.close(1011, 'profile'); // 일시 오류: 클라이언트가 다시 연결한다
+        return;
+      }
       this.dropStale(now);
-      const slot = core.pickSlot(m.token);
+      const slot = core.pickSlot(id);
       if (slot < 0) {
         this.conns.delete(ws);
         this.fail(ws, 'full', '이미 두 명이 요리 중인 방이에요.');
@@ -108,13 +130,15 @@ export class RoomDO extends DurableObject<Env> {
       // join()이 보내는 환영 메시지를 받으려면 자리를 먼저 알아야 한다
       c.slot = slot;
       ws.serializeAttachment({ slot });
-      core.join(m);
+      core.join({ id, name: profile.name, prog: profile.unlocked });
+      this.send(slot, { t: 'profile', profile });
       await this.ctx.storage.deleteAlarm();
       this.save();
     } else if (c.slot >= 0) {
       core.handle(c.slot, m);
       if (m.t === 'leave') { this.conns.delete(ws); ws.close(1000, 'bye'); await this.afterDrop(); }
       if (m.t !== 'in' && m.t !== 'ping') this.save();
+      if (core.s.pending.length) this.ctx.waitUntil(this.flush());
     }
     this.syncTimer();
   }
@@ -163,7 +187,31 @@ export class RoomDO extends DurableObject<Env> {
       if (c.slot >= 0 && now - c.last > PLAY_SILENCE) { this.drop(ws); ws.close(4002, 'stale'); void this.afterDrop(); }
     }
     if (now - this.savedAt > SAVE_EVERY || !core.active) this.save();
+    if (core.s.pending.length) this.ctx.waitUntil(this.flush());
     this.syncTimer();
+  }
+
+  private flushing = false;
+  /** 라운드 결과를 각자 프로필에 저장한다. 실패하면 방에 남겨 두었다가 다음 기회에 다시 보낸다. */
+  private async flush() {
+    if (this.flushing) return;
+    this.flushing = true;
+    try {
+      for (const p of [...(this.core?.s.pending ?? [])]) {
+        const profile = await this.record(p);
+        if (profile === undefined || !this.core) continue;
+        this.core.s.pending = this.core.s.pending.filter((v) => v !== p);
+        this.save();
+        const slot = this.core.s.slots.findIndex((v) => v?.id === p.id);
+        if (profile && slot >= 0) this.send(slot, { t: 'profile', profile });
+      }
+    } finally { this.flushing = false; }
+  }
+  private async record(p: Pending) {
+    for (let i = 0; i < 3; i++) {
+      try { return await this.env.PROFILE.getByName(p.id).record(p.rec); } catch { await new Promise((r) => setTimeout(r, 200 * 3 ** i)); }
+    }
+    return undefined;
   }
 
   private save() {
@@ -174,6 +222,7 @@ export class RoomDO extends DurableObject<Env> {
 
   override async alarm() {
     if (this.core?.anyOnline) return;
+    await this.flush();
     for (const ws of this.ctx.getWebSockets()) ws.close(4003, 'expired');
     this.conns.clear();
     this.core = null;

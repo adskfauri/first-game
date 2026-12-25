@@ -1,5 +1,5 @@
 import type { ClientMsg, ServerMsg } from '../shared/protocol.ts';
-import { RoomCore, TICK } from '../shared/room.ts';
+import { RoomCore, TICK, type Joiner } from '../shared/room.ts';
 
 export type LinkState = 'connecting' | 'open' | 'lost' | 'closed';
 export interface Transport {
@@ -30,11 +30,17 @@ export class WsTransport implements Transport {
       this.ws.send('ping');
     }, 3000);
     addEventListener('online', this.kick);
+    addEventListener('pageshow', this.kick);
     document.addEventListener('visibilitychange', this.kick);
   }
   private kick = () => {
     if (this.dead || document.hidden) return;
-    if (!this.ws || this.ws.readyState >= WebSocket.CLOSING) { this.tries = 0; clearTimeout(this.retry); this.open(); }
+    if (!this.ws || this.ws.readyState >= WebSocket.CLOSING) { this.tries = 0; clearTimeout(this.retry); this.open(); return; }
+    // 백그라운드에 있는 동안 소켓이 조용히 죽는 경우가 많다. 바로 찔러 보고 답이 없으면 새로 연결한다
+    const ws = this.ws, seen = this.lastRx;
+    if (ws.readyState !== WebSocket.OPEN || performance.now() - seen < 1500) return;
+    ws.send('ping');
+    setTimeout(() => { if (this.ws === ws && this.lastRx === seen) { this.tries = 0; this.reconnect(); } }, 1500);
   };
   private open() {
     if (this.dead) return;
@@ -68,7 +74,7 @@ export class WsTransport implements Transport {
   send(m: ClientMsg) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   close() {
     this.dead = true; clearInterval(this.beat); clearTimeout(this.retry);
-    removeEventListener('online', this.kick); document.removeEventListener('visibilitychange', this.kick);
+    removeEventListener('online', this.kick); removeEventListener('pageshow', this.kick); document.removeEventListener('visibilitychange', this.kick);
     try { this.ws?.close(); } catch { /* 이미 닫힘 */ }
     this.h.onLink('closed');
   }
@@ -81,10 +87,10 @@ export class LocalTransport implements Transport {
   private last = performance.now();
   private acc = 0;
   private dead = false;
-  constructor(join: Extract<ClientMsg, { t: 'join' }>, h: Handlers) {
+  constructor(join: Joiner, h: Handlers) {
     this.core = new RoomCore({ code: '', solo: true }, {
       out: (_, m) => { if (!this.dead) h.onMsg(structuredClone(m)); },
-      token: () => 'local', seed: () => Math.floor(Math.random() * 2 ** 32),
+      seed: () => Math.floor(Math.random() * 2 ** 32),
     });
     this.timer = window.setInterval(() => {
       const now = performance.now();

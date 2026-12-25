@@ -17,7 +17,8 @@ export function unlock() {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     applyMute();
   }
-  if (ac.state !== 'running') void ac.resume().catch(() => {});
+  // iOS는 전화·앱 전환 뒤 'interrupted' 상태가 되므로 running이 아니면 항상 다시 연다
+  if (ac.state !== 'running') try { ac.resume()?.catch(() => {}); } catch { /* 다음 터치에서 재시도 */ }
 }
 export function applyMute() { if (ac) master.gain.setTargetAtTime(store.mute ? 0 : 0.55, ac.currentTime, 0.02); }
 

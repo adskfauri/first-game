@@ -32,7 +32,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - name: 통합 스모크 테스트(로그인 → 2인 라운드 → 저장)
+        run: npm run smoke
       - name: 배포 구성 확인(실제 배포 안 함)
         run: npx wrangler deploy --dry-run
 
@@ -65,4 +66,7 @@ jobs:
       - if: steps.secrets.outputs.ready == 'true'
         run: npm ci
       - if: steps.secrets.outputs.ready == 'true'
-        run: npm run deploy
+        run: |
+          set -o pipefail
+          npm run deploy 2>&1 | tee deploy.log
+          echo "접속 주소: $(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)" >> "$GITHUB_STEP_SUMMARY"

@@ -1,20 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '../src/shared/data.ts';
-import { cleanName, parseClient, type ClientMsg, type ServerMsg, type Snap } from '../src/shared/protocol.ts';
-import { COUNTDOWN, RESUME_COUNTDOWN, RoomCore, TICK, type RoomSave } from '../src/shared/room.ts';
+import { parseClient, type ServerMsg, type Snap } from '../src/shared/protocol.ts';
+import { COUNTDOWN, RESUME_COUNTDOWN, RoomCore, TICK, type Joiner, type RoomSave } from '../src/shared/room.ts';
 import { bot, newMem } from './bot.ts';
 
 function make(solo = false, save?: RoomSave) {
   const log: { to: number | null; m: ServerMsg }[] = [];
-  let n = 0;
-  const room = new RoomCore(save ?? { code: '12345', solo }, {
-    out: (to, m) => log.push({ to, m: structuredClone(m) }), token: () => `tok${n++}`, seed: () => 42,
+  const room = new RoomCore(save ?? { code: '12345', solo, uid: 'u' }, {
+    out: (to, m) => log.push({ to, m: structuredClone(m) }), seed: () => 42,
   });
   const run = (sec: number) => { for (let i = 0; i < Math.round(sec / TICK); i++) room.tick(); };
   const last = <T extends ServerMsg['t']>(t: T) => log.filter((l) => l.m.t === t).at(-1)?.m as Extract<ServerMsg, { t: T }>;
   return { room, log, run, last };
 }
-const J = (name: string, token?: string): Extract<ClientMsg, { t: 'join' }> => ({ t: 'join', name, prog: 0, ...(token ? { token } : {}) });
+const J = (name: string): Joiner => ({ id: name, name, prog: 0 });
 function started() {
   const r = make();
   r.room.join(J('남편')); r.room.join(J('아내'));
@@ -51,15 +50,15 @@ describe('방 상태 전이', () => {
     expect(room.s.stage).toBe(1);
     expect(room.s.slots[0]!.ready).toBe(false);
   });
-  it('이탈하면 멈추고, 같은 토큰으로 돌아오면 이어서 시작한다', () => {
+  it('이탈하면 멈추고, 같은 프로필로 돌아오면 이어서 시작한다', () => {
     const { room, run } = started();
     run(5);
-    const time = room.s.game!.time, token = room.s.slots[1]!.token;
+    const time = room.s.game!.time;
     room.disconnect(1);
     expect(room.s.phase).toBe('paused');
     run(5);
     expect(room.s.game!.time).toBe(time);
-    expect(room.join(J('아내', token))).toBe(1);
+    expect(room.join(J('아내'))).toBe(1);
     expect(room.s.phase).toBe('countdown');
     run(RESUME_COUNTDOWN + 0.05);
     expect(room.s.phase).toBe('playing');
@@ -73,8 +72,26 @@ describe('방 상태 전이', () => {
     room.handle(1, { t: 'alone' });
     run(RESUME_COUNTDOWN + 0.1);
     expect(room.s.phase).toBe('playing');
-    expect(room.join(J('남편'))).toBe(0); // 토큰을 잃어도 끊긴 자리로 복귀
+    expect(room.join(J('남편'))).toBe(0);
     expect(room.s.phase).toBe('playing');
+  });
+  it('라운드 중 끊긴 자리는 남이 앉을 수 없고, 로비에서는 앉을 수 있다', () => {
+    const { room } = started();
+    room.disconnect(1);
+    expect(room.join(J('손님'))).toBe(-1);
+    room.handle(0, { t: 'lobby' });
+    expect(room.join(J('손님'))).toBe(1);
+  });
+  it('라운드가 끝나면 두 사람 몫의 기록이 저장 대기열에 쌓이고, 혼자 연습은 쌓이지 않는다', () => {
+    const { room, run } = started();
+    run(STAGES[0]!.time + 1);
+    expect(room.s.pending.map((p) => p.id)).toEqual(['남편', '아내']);
+    expect(room.s.pending[0]!.rec).toMatchObject({ key: 'u:1', stage: 0, score: 0, stars: 0 });
+    const solo = make(true);
+    solo.room.join(J('나')); solo.room.handle(0, { t: 'ready', v: true });
+    solo.run(COUNTDOWN + STAGES[0]!.time + 1);
+    expect(solo.room.s.phase).toBe('result');
+    expect(solo.room.s.pending).toEqual([]);
   });
   it('일시정지와 재개', () => {
     const { room, run } = started();
@@ -86,10 +103,9 @@ describe('방 상태 전이', () => {
   });
   it('새로고침(일시정지 직후 끊김)도 돌아오면 자동으로 이어진다', () => {
     const { room } = started();
-    const token = room.s.slots[1]!.token;
     room.handle(1, { t: 'pause' });
     room.disconnect(1);
-    room.join(J('아내', token));
+    room.join(J('아내'));
     expect(room.s.phase).toBe('countdown');
   });
   it('결과 → 재도전 / 별 1개면 다음 스테이지 해금', () => {
@@ -125,9 +141,9 @@ describe('방 상태 전이', () => {
     const b = make(false, structuredClone(save));
     b.room.markRestored([]);
     expect(b.room.s.phase).toBe('paused');
-    b.room.join(J('남편', save.slots[0]!.token));
+    b.room.join(J('남편'));
     expect(b.room.s.phase).toBe('paused');
-    b.room.join(J('아내', save.slots[1]!.token));
+    b.room.join(J('아내'));
     b.run(RESUME_COUNTDOWN + 1);
     expect(b.room.s.phase).toBe('playing');
     expect(b.room.s.game!.time).toBeLessThan(save.game!.time);
@@ -183,9 +199,9 @@ describe('클라이언트 메시지 검증', () => {
     expect(parseClient('x'.repeat(600))).toBeNull();
     expect(parseClient(new ArrayBuffer(4))).toBeNull();
   });
-  it('닉네임을 정리한다', () => {
-    expect(cleanName('  <b>자기</b>야\u0000 ')).toBe('b자기/b야');
-    expect(cleanName('')).toBe('요리사');
-    expect(cleanName('가나다라마바사아자차')).toHaveLength(8);
+  it('입장에는 올바른 닉네임과 세션이 필요하다', () => {
+    const ok = { t: 'join', name: '여보', session: 'a'.repeat(64) };
+    expect(parseClient(JSON.stringify(ok))).toEqual(ok);
+    for (const bad of [{ ...ok, session: '' }, { ...ok, session: 'A'.repeat(64) }, { ...ok, name: '나' }, { t: 'join', name: '여보' }]) expect(parseClient(JSON.stringify(bad))).toBeNull();
   });
 });

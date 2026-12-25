@@ -1,21 +1,28 @@
-// 기기에 남기는 값: 닉네임, 기록, 설정, 재접속 정보
-export interface Best { score: number; stars: number }
-interface Data { name: string; mute: boolean; vib: boolean; unlocked: number; solo: Record<string, Best>; duo: Record<string, Best>; room: { code: string; token: string; at: number } | null; seen: number }
-const KEY = 'couple-kitchen/v1';
-const DEF: Data = { name: '', mute: false, vib: true, unlocked: 0, solo: {}, duo: {}, room: null, seen: 0 };
+// 기기에 남기는 값: 닉네임, 설정, 혼자 연습 기록(닉네임별), 마지막 방. PIN은 저장하지 않는다.
+import type { StageBest } from '../shared/profile.ts';
+
+export interface Solo { unlocked: number; best: Record<string, StageBest> }
+interface Data { name: string; mute: boolean; vib: boolean; solo: Record<string, Solo>; room: { code: string; name: string; at: number } | null }
+const KEY = 'couple-kitchen/v2';
 
 function load(): Data {
-  try { return { ...DEF, solo: {}, duo: {}, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEF, solo: {}, duo: {} }; }
+  const d: Data = { name: '', mute: false, vib: true, solo: {}, room: null };
+  try { return { ...d, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return d; }
 }
 export const store: Data = load();
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* 사생활 보호 모드 */ } }
 
-/** 최고 기록이면 true */
-export function record(solo: boolean, stage: number, score: number, stars: number, unlocked: number): boolean {
-  const t = solo ? store.solo : store.duo, old = t[stage];
-  const best = score > (old?.score ?? 0);
-  t[stage] = { score: Math.max(score, old?.score ?? 0), stars: Math.max(stars, old?.stars ?? 0) };
-  store.unlocked = Math.max(store.unlocked, unlocked);
+export const soloOf = (name: string): Solo => store.solo[name] ?? { unlocked: 0, best: {} };
+export function recordSolo(name: string, stage: number, score: number, stars: number, unlocked: number) {
+  const s = soloOf(name), old = s.best[stage];
+  s.best[stage] = { score: Math.max(score, old?.score ?? 0), stars: Math.max(stars, old?.stars ?? 0) };
+  s.unlocked = Math.max(s.unlocked, unlocked);
+  store.solo[name] = s;
   save();
-  return best;
 }
+
+// 로그인 세션은 이 탭에서만 유지한다(새로고침·재연결용). 탭을 닫으면 PIN을 다시 묻는다.
+const SKEY = 'couple-kitchen/session';
+export interface Session { name: string; session: string }
+export function loadSession(): Session | null { try { return JSON.parse(sessionStorage.getItem(SKEY) ?? 'null'); } catch { return null; } }
+export function saveSession(s: Session | null) { try { if (s) sessionStorage.setItem(SKEY, JSON.stringify(s)); else sessionStorage.removeItem(SKEY); } catch { /* 저장소 차단 */ } }

@@ -11,12 +11,12 @@ function simulate(delay: () => number) {
   let now = 1000;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   const down: { at: number; to: number | null; m: ServerMsg }[] = [], up: { at: number; f: () => void }[] = [];
-  let lastDown = 0, lastUp = 0, n = 0;
+  let lastDown = 0, lastUp = 0;
   const room = new RoomCore({ code: '1', solo: false }, {
     out: (to, m) => { lastDown = Math.max(lastDown, now + delay()); down.push({ at: lastDown, to, m: structuredClone(m) }); },
-    token: () => `t${n++}`, seed: () => 3,
+    seed: () => 3,
   });
-  for (const name of ['a', 'b']) room.join({ name, prog: 0 });
+  for (const name of ['a', 'b']) room.join({ id: name, name, prog: 0 });
   room.handle(0, { t: 'ready', v: true }); room.handle(1, { t: 'ready', v: true });
   const views = [new GameView(0, 0), new GameView(0, 1)];
   let nextTick = now, seq = 0, maxStep = 0, maxRemote = 0, prev: [number, number] | null = null, prevR: [number, number] | null = null;

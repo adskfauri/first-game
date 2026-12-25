@@ -78,6 +78,8 @@ export class Input {
       if ((e.code === 'Space' || e.code === 'KeyE') && this.keyAct) { this.keyAct = false; if (!this.act) { act.classList.remove('down'); this.onAct(false); } }
     });
     addEventListener('blur', () => this.reset());
+    // iOS 가장자리 뒤로가기·더블탭 확대·돋보기를 막는다(포인터 이벤트는 그대로 온다)
+    for (const el of [zone, act, dash, ...pings]) el.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.show();
   }
   get act() { return this.actIds.size > 0 || this.keyAct; }

@@ -211,7 +211,7 @@ export function drawFood(ctx: C, comps: string[]) {
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
-/** key: 재료 id | plate:a,b | dirty | dish:recipe */
+/** key: burnt:재료 id | 재료 id | plate:a,b | dirty | dish:recipe */
 export function sprite(key: string, px: number): HTMLCanvasElement {
   const size = Math.max(8, Math.round(px));
   const k = `${key}@${size}`;
@@ -228,6 +228,9 @@ export function sprite(key: string, px: number): HTMLCanvasElement {
     const comps = key.startsWith('dish:') ? RECIPES[key.slice(5)]!.comps : key.slice(6).split(',').filter(Boolean);
     drawPlateBase(g);
     if (comps.length) drawFood(g, comps);
+  } else if (key.startsWith('burnt:')) { // Safari는 ctx.filter를 지원하지 않아 합성으로 어둡게 한다
+    ITEMS[key.slice(6)]?.();
+    g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(28,22,24,.8)'; g.fillRect(-50, -50, 100, 100);
   } else ITEMS[key]?.();
   cache.set(k, cv);
   return cv;

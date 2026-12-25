@@ -1,12 +1,14 @@
+import './compat.ts';
 import { RECIPES, STAGES, guide, type Recipe } from '../shared/data.ts';
 import { HOLD_ACTS, orderProgress, targets, type Act, type GameEvent, type Result } from '../shared/game.ts';
+import { NICK_MAX, NICK_MIN, cleanNick, type LoginResult, type Profile } from '../shared/profile.ts';
 import type { ClientMsg, RoomInfo, ServerMsg } from '../shared/protocol.ts';
 import { applyMute, buzz, hurryMusic, sfx, startMusic, stopMusic, unlock } from './audio.ts';
 import { Input } from './input.ts';
 import { LocalTransport, WsTransport, type LinkState, type Transport } from './net.ts';
 import { PCOL, Renderer } from './render.ts';
 import { sprite, spriteUrl } from './sprites.ts';
-import { record, save, store } from './storage.ts';
+import { loadSession, recordSolo, save, saveSession, soloOf, store, type Session } from './storage.ts';
 import { GameView } from './view.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -30,6 +32,8 @@ let view: GameView | null = null;
 let result: Result | null = null;
 let lost = false, rotated = false, landscape = true;
 let screen = 'loading';
+let auth: Session | null = loadSession();
+let profile: Profile | null = null;
 
 // ---- 공통 UI ----
 function show(id: string) {
@@ -63,12 +67,16 @@ addEventListener('pointerdown', unlock, { capture: true });
 addEventListener('pointerup', unlock, { capture: true });
 addEventListener('keydown', unlock, { capture: true });
 document.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.btn,.icon-btn,.stage')) { sfx('tap'); buzz(8); } });
+$('loginCard').addEventListener('submit', (e) => e.preventDefault());
 // 확대·스크롤·길게 누르기 메뉴 차단
 for (const ev of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(ev, (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => { if (screen === 'game' && !(e.target as HTMLElement).closest('.dialog')) e.preventDefault(); }, { passive: false });
 
 // ---- 화면 크기 ----
+let needLayout = false, laid = '', fitH = 0, fitW = 0;
 function layout() {
+  needLayout = false;
+  if (!CSS.supports('height', '100dvh')) app.style.setProperty('--app-h', `${innerHeight}px`);
   const portrait = innerHeight > innerWidth;
   if (!portrait) rotated = false;
   const useRot = rotated && screen === 'game';
@@ -80,15 +88,26 @@ function layout() {
   app.classList.toggle('narrow', landscape && w < 740);
   input.toLocal = useRot ? (x, y) => [y, innerWidth - x] : (x, y) => [x, y];
   over('rotate', screen === 'game' && !landscape);
-  if (screen !== 'game') return;
+  if (screen !== 'game') { laid = ''; return; }
   const cs = getComputedStyle($('lobby')); // 안전 영역 값을 패딩에서 읽는다
   const px = (v: string, base: number) => Math.max(0, parseFloat(v) - base);
   const top = px(cs.paddingTop, 10);
-  renderer.resize(w, h, 70 + top, { l: px(cs.paddingLeft, 14), r: px(cs.paddingRight, 14), b: px(cs.paddingBottom, 10) });
+  const safe = { l: px(cs.paddingLeft, 14), r: px(cs.paddingRight, 14), b: px(cs.paddingBottom, 10) };
+  // 라운드 중 주소창이 접혀 조금 커진 높이는 다음 라운드에 반영한다
+  const grew = w === fitW && h > fitH && h - fitH < 110;
+  if (!(grew && room?.phase === 'playing')) { fitH = h; fitW = w; }
+  const key = [w, h, fitH, top, safe.l, safe.r, safe.b, devicePixelRatio].join();
+  if (key === laid) return;
+  laid = key;
+  renderer.resize(w, h, fitH, 70 + top, safe);
   ordersKey = '';
 }
-addEventListener('resize', layout);
-addEventListener('orientationchange', () => setTimeout(layout, 250));
+// resize가 연달아 와도 프레임당 한 번만, 그리기 직전에 처리해 깜빡임을 막는다
+const askLayout = () => { needLayout = true; };
+addEventListener('resize', askLayout);
+window.visualViewport?.addEventListener('resize', askLayout);
+addEventListener('pageshow', askLayout);
+addEventListener('orientationchange', () => { askLayout(); setTimeout(askLayout, 250); setTimeout(askLayout, 700); }); // iOS는 회전 뒤 크기가 늦게 확정된다
 $('forceRotate').onclick = () => { rotated = true; layout(); };
 function goFullscreen() {
   const d = document.documentElement;
@@ -98,9 +117,7 @@ function goFullscreen() {
 const screen_orientation = () => window.screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined;
 
 // ---- 연결 ----
-const joinMsg = (): Extract<ClientMsg, { t: 'join' }> => ({
-  t: 'join', name: store.name || '요리사', prog: store.unlocked, ...(!solo && store.room?.code === code ? { token: store.room.token } : {}),
-});
+const joinMsg = (): ClientMsg => ({ t: 'join', name: auth?.name ?? '', session: auth?.session ?? '' });
 const handlers = {
   onMsg,
   onLink(s: LinkState) {
@@ -118,14 +135,13 @@ function connect(c: string) {
 function startSolo() {
   link?.close(); room = null; view = null; result = null;
   solo = true; code = ''; me = 0;
-  link = new LocalTransport(joinMsg(), handlers);
+  link = new LocalTransport({ id: 'local', name: auth!.name, prog: Math.max(soloOf(auth!.name).unlocked, profile?.unlocked ?? 0) }, handlers);
 }
 function quit(msg = '') {
   const l = link; link = null;
   l?.close();
   room = null; view = null; result = null; lost = false; code = ''; rotated = false;
   history.replaceState(null, '', location.pathname);
-  try { sessionStorage.removeItem('room'); } catch { /* 저장소 차단 */ }
   for (const o of ['pause', 'result', 'lost', 'rotate']) over(o, false);
   showTitle(msg);
 }
@@ -137,12 +153,12 @@ function onMsg(m: ServerMsg) {
       me = m.you;
       if (!solo) {
         code = m.code;
-        store.room = { code: m.code, token: m.token, at: Date.now() }; save();
-        try { sessionStorage.setItem('room', m.code); } catch { /* 저장소 차단 */ }
+        store.room = { code: m.code, name: auth!.name, at: Date.now() }; save();
         history.replaceState(null, '', `?room=${m.code}`);
       }
       view = null;
       break;
+    case 'profile': profile = m.profile; if (screen === 'lobby' && room) renderLobby(); break;
     case 'room': onRoom(m); break;
     case 'snap': {
       if (!view || view.stage !== room!.stage) { view = new GameView(room!.stage, me); renderer.setStage(room!.stage); }
@@ -155,6 +171,7 @@ function onMsg(m: ServerMsg) {
     case 'result': result = m; showResult(m); break;
     case 'err':
       if (m.fatal) {
+        if (m.code === 'auth') logout();
         if ((m.code === 'no_room' || m.code === 'full') && store.room?.code === code) { store.room = null; save(); }
         quit(m.msg);
       } else toast(m.msg);
@@ -181,6 +198,7 @@ function onRoom(r: RoomInfo) {
     if (!landscape) send({ t: 'pause' });
   }
   if (r.phase !== 'playing') { stopMusic(); input.reset(); }
+  if (r.phase !== prev?.phase && r.phase !== 'lobby') $('toast').classList.remove('on'); // 카운트다운·대화상자를 가리지 않게
   input.enabled = r.phase === 'playing';
   over('pause', r.phase === 'paused');
   over('result', r.phase === 'result' && !!result);
@@ -188,21 +206,65 @@ function onRoom(r: RoomInfo) {
   $('pings').hidden = solo;
 }
 
-// ---- 타이틀 ----
+// ---- 타이틀: 로그인 → 방 만들기/입장 ----
+const nameEl = $<HTMLInputElement>('name'), pinEl = $<HTMLInputElement>('pin'), codeEl = $<HTMLInputElement>('code');
+const inviteCode = () => { const c = new URLSearchParams(location.search).get('room')?.replace(/\D/g, '') ?? ''; return c.length === 5 ? c : ''; };
 function showTitle(err = '') {
   show('title'); layout();
-  $('titleErr').textContent = err;
-  const rj = $('rejoin'), s = store.room;
-  rj.hidden = !(s && Date.now() - s.at < 30 * 60_000);
+  const on = !!(auth && profile);
+  $('loginCard').hidden = on; $('homeCard').hidden = !on; $('newCard').hidden = true;
+  $('loginErr').textContent = $('homeErr').textContent = err;
+  if (!on) { nameEl.value = store.name; pinEl.value = ''; return; }
+  const p = profile!, badges = Object.entries(p.badges).sort((x, y) => y[1] - x[1]);
+  $('pName').textContent = p.name;
+  $('pInfo').textContent = p.rounds
+    ? `별 ${Object.values(p.stages).reduce((n, s) => n + s.stars, 0)}개 · 서빙 ${p.served}접시 · ${ago(p.lastPlayed)}`
+    : '아직 함께한 기록이 없어요';
+  $('pBadges').textContent = badges.map(([k, n]) => (n > 1 ? `${k}×${n}` : k)).join(' · ');
+  const s = store.room, rj = $('rejoin');
+  rj.hidden = !(s && s.name === auth!.name && Date.now() - s.at < 30 * 60_000);
   if (s) rj.textContent = `이어서 하기 (방 ${s.code})`;
 }
-const nameEl = $<HTMLInputElement>('name'), codeEl = $<HTMLInputElement>('code');
-nameEl.value = store.name;
-const saveName = () => { store.name = nameEl.value.trim().slice(0, 8); save(); };
-nameEl.onchange = saveName;
-nameEl.onkeydown = (e) => { if (e.key === 'Enter') nameEl.blur(); };
+function ago(t: number): string {
+  const d = Math.floor((Date.now() - t) / 86400_000);
+  return d <= 0 ? '오늘 플레이' : d === 1 ? '어제 플레이' : `${d}일 전 플레이`;
+}
+function logout() { auth = null; profile = null; saveSession(null); }
+
+let logging = false;
+async function login(create: boolean) {
+  if (logging) return;
+  const name = cleanNick(nameEl.value), pin = pinEl.value, err = (t: string) => { $('loginErr').textContent = t; $('newCard').hidden = true; $('loginCard').hidden = false; };
+  if (!name) { err(`닉네임은 ${NICK_MIN}~${NICK_MAX}자로 정해 주세요. (특수기호 < > & " ' 제외)`); return; }
+  if (!/^\d{4}$/.test(pin)) { err('PIN은 숫자 4자리예요.'); return; }
+  logging = true; $<HTMLButtonElement>('login').disabled = $<HTMLButtonElement>('newYes').disabled = true;
+  try {
+    const res = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pin, create }) });
+    const r = (await res.json()) as LoginResult;
+    if (r.ok) {
+      auth = { name: r.profile.name, session: r.session }; profile = r.profile; saveSession(auth);
+      store.name = r.profile.name; save(); pinEl.value = '';
+      nameEl.blur(); pinEl.blur();
+      toast(r.created ? `${r.profile.name} 님, 환영해요!` : `${r.profile.name} 님, 다시 만나 반가워요!`);
+      const c = inviteCode();
+      if (c) connect(c); else showTitle();
+    } else if (r.code === 'new') {
+      $('newName').textContent = name; $('loginErr').textContent = ''; $('loginCard').hidden = true; $('newCard').hidden = false;
+    } else if (r.code === 'taken') err('방금 다른 사람이 만든 닉네임이에요. 다른 닉네임을 정해 주세요.');
+    else if (r.code === 'locked') err(`PIN을 여러 번 틀렸어요. ${r.wait}초 뒤에 다시 해 주세요.`);
+    else { pinEl.value = ''; err(`이미 있는 닉네임인데 PIN이 달라요. (${r.left}번 더 틀리면 잠시 잠겨요) 처음이라면 다른 닉네임을 정해 주세요.`); }
+  } catch { err('서버에 연결하지 못했어요. 잠시 후 다시 해 주세요.'); }
+  finally { logging = false; $<HTMLButtonElement>('login').disabled = $<HTMLButtonElement>('newYes').disabled = false; }
+}
+$('login').onclick = () => void login(false);
+$('newYes').onclick = () => void login(true);
+$('newNo').onclick = () => showTitle();
+$('logout').onclick = () => { logout(); showTitle(); };
+nameEl.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) pinEl.focus(); };
+pinEl.oninput = () => { pinEl.value = pinEl.value.replace(/\D/g, '').slice(0, 4); $('loginErr').textContent = ''; };
+pinEl.onkeydown = (e) => { if (e.key === 'Enter') void login(false); };
 $('create').onclick = async () => {
-  saveName(); loading('새 주방을 여는 중…');
+  loading('새 주방을 여는 중…');
   try {
     const r = await fetch('/api/rooms', { method: 'POST' });
     if (!r.ok) throw new Error(String(r.status));
@@ -210,16 +272,15 @@ $('create').onclick = async () => {
   } catch { showTitle('서버에 연결하지 못했어요. 잠시 후 다시 해 주세요.'); }
 };
 const doJoin = () => {
-  saveName();
   const c = codeEl.value.replace(/\D/g, '');
-  if (c.length !== 5) { $('titleErr').textContent = '방 코드 5자리를 입력해 주세요.'; codeEl.focus(); return; }
+  if (c.length !== 5) { $('homeErr').textContent = '방 코드 5자리를 입력해 주세요.'; codeEl.focus(); return; }
   codeEl.blur(); connect(c);
 };
 $('join').onclick = doJoin;
-codeEl.oninput = () => { codeEl.value = codeEl.value.replace(/\D/g, '').slice(0, 5); $('titleErr').textContent = ''; };
+codeEl.oninput = () => { codeEl.value = codeEl.value.replace(/\D/g, '').slice(0, 5); $('homeErr').textContent = ''; };
 codeEl.onkeydown = (e) => { if (e.key === 'Enter') doJoin(); };
-$('rejoin').onclick = () => { saveName(); if (store.room) connect(store.room.code); };
-$('solo').onclick = () => { saveName(); startSolo(); };
+$('rejoin').onclick = () => { if (store.room) connect(store.room.code); };
+$('solo').onclick = () => startSolo();
 $('loadingCancel').onclick = () => quit();
 $('lostQuit').onclick = () => quit();
 
@@ -258,7 +319,7 @@ function renderLobby() {
   const mine = r.players[me], b = $('ready');
   b.textContent = solo ? '요리 시작!' : mine?.ready ? (r.players[1 - me]?.online ? '상대 준비 기다리는 중' : '상대가 들어오면 시작') : '준비 완료!';
   b.classList.toggle('wait', !!mine?.ready);
-  const best = solo ? store.solo : store.duo;
+  const best = solo ? soloOf(auth!.name).best : profile?.stages ?? {};
   $('stages').replaceChildren(...STAGES.map((s, i) => {
     const lock = i > r.unlocked;
     const e = h('button', `stage${i === r.stage ? ' sel' : ''}${lock ? ' lock' : ''}`, '', h('span', 'em', lock ? '🔒' : s.emoji), h('span', 'nm', s.name), starText(best[i]?.stars ?? 0));
@@ -302,7 +363,9 @@ document.addEventListener('visibilitychange', () => {
 const PRAISE = ['괜찮아요, 몸 풀기였어요!', '합이 맞기 시작했어요!', '손발이 척척!', '환상의 호흡이에요!'];
 let resTimers: number[] = [];
 function showResult(r: Result) {
-  const best = record(r.solo, r.stage, r.score, r.stars, r.unlocked);
+  // 둘이 한 판은 서버가 각자 프로필에 저장하고, 연습 기록만 기기에 남긴다
+  const best = r.score > ((solo ? soloOf(auth!.name).best : profile?.stages ?? {})[r.stage]?.score ?? 0);
+  if (solo) recordSolo(auth!.name, r.stage, r.score, r.stars, r.unlocked);
   resTimers.forEach(clearTimeout); resTimers = [];
   $('resTitle').textContent = r.solo && r.stars === 3 ? '혼자서도 완벽해요!' : PRAISE[r.stars]!;
   $('resBest').hidden = !best || !r.score;
@@ -418,7 +481,7 @@ function hud(v: GameView) {
   if (counting) {
     const n = Math.ceil(v.cd);
     if (n !== lastCount) {
-      lastCount = n; const s = $('countNum'); s.textContent = n > 3 ? '준비!' : String(n);
+      lastCount = n; const s = $('countNum'); s.textContent = n > 3 ? '준비!' : String(n); s.classList.toggle('word', n > 3);
       s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); if (n <= 3) sfx('count');
     }
     c.hidden = false;
@@ -434,7 +497,8 @@ function countIntro(stage: number) {
 let prevT = performance.now();
 let ended = false;
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - prevT) / 1000); prevT = now;
+  const dt = Math.min(0.05, Math.max(0, (now - prevT) / 1000)); prevT = now;
+  if (needLayout) layout();
   if (screen === 'game' && view) {
     if (room?.phase === 'playing') pushInput();
     view.update(dt);
@@ -450,13 +514,9 @@ function frame(now: number) {
 syncToggles();
 drawLogo();
 layout();
-const q = new URLSearchParams(location.search).get('room')?.replace(/\D/g, '').slice(0, 5) ?? '';
-let resumeCode = '';
-try { resumeCode = sessionStorage.getItem('room') ?? ''; } catch { /* 저장소 차단 */ }
-if (q.length === 5 && resumeCode === q && store.room?.code === q) connect(q); // 새로고침 → 바로 복귀
-else {
-  showTitle();
-  if (q.length === 5) { codeEl.value = q; $('join').classList.replace('blue', 'primary'); $('create').classList.replace('primary', 'ghost'); }
-}
+const invited = inviteCode();
+codeEl.value = invited;
+if (auth && invited) connect(invited); // 새로고침 → 바로 복귀
+else { logout(); showTitle(); }
 void document.fonts?.load('20px Jua', '가1').then(() => renderer.setStage(0)).catch(() => {});
 requestAnimationFrame(frame);

@@ -1,11 +1,12 @@
 // 클라이언트 ↔ 서버 메시지 형식과 클라이언트 메시지 검증
 import { STAGES } from './data.ts';
 import type { GameEvent, Item, Order, Result } from './game.ts';
+import { cleanNick, type Profile } from './profile.ts';
 
 export type Phase = 'lobby' | 'countdown' | 'playing' | 'paused' | 'result';
 
 export type ClientMsg =
-  | { t: 'join'; token?: string; name: string; prog: number }
+  | { t: 'join'; name: string; session: string }
   | { t: 'stage'; i: number }
   | { t: 'ready'; v: boolean }
   | { t: 'in'; s: number; x: number; y: number; a: boolean; d: boolean }
@@ -25,20 +26,14 @@ export interface RoomInfo {
   players: ({ name: string; ready: boolean; online: boolean } | null)[];
 }
 export type ServerMsg =
-  | { t: 'welcome'; token: string; you: number; code: string }
+  | { t: 'welcome'; you: number; code: string }
+  | { t: 'profile'; profile: Profile }
   | RoomInfo
   | Snap
   | ({ t: 'result' } & Result)
   | { t: 'err'; code: string; msg: string; fatal?: boolean };
 
 export const MAX_MSG = 512;
-export const NAME_MAX = 8;
-
-export function cleanName(v: unknown): string {
-  const s = typeof v === 'string' ? v : '';
-  const t = s.replace(/[\p{C}<>&"'`]/gu, '').replace(/\s+/g, ' ').trim();
-  return [...t].slice(0, NAME_MAX).join('') || '요리사';
-}
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -50,9 +45,8 @@ export function parseClient(raw: unknown): ClientMsg | null {
   if (!m || typeof m !== 'object') return null;
   switch (m.t) {
     case 'join': {
-      const token = typeof m.token === 'string' && /^[0-9a-f-]{36}$/.test(m.token) ? m.token : undefined;
-      const prog = num(m.prog) ? Math.max(0, Math.min(STAGES.length - 1, Math.floor(m.prog))) : 0;
-      return { t: 'join', name: cleanName(m.name), prog, ...(token ? { token } : {}) };
+      const name = cleanNick(m.name);
+      return name && typeof m.session === 'string' && /^[0-9a-f]{64}$/.test(m.session) ? { t: 'join', name, session: m.session } : null;
     }
     case 'stage': return Number.isInteger(m.i) && STAGES[m.i as number] ? { t: 'stage', i: m.i as number } : null;
     case 'ready': return typeof m.v === 'boolean' ? { t: 'ready', v: m.v } : null;

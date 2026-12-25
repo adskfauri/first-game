@@ -30,8 +30,21 @@
         <h1>둘이서 <b>한 주방</b></h1>
         <p>폰 두 대로 함께하는 협동 요리 게임</p>
       </div>
-      <div class="card title-card">
-        <label class="field"><span>닉네임</span><input id="name" maxlength="8" placeholder="예: 여보" autocomplete="off" enterkeyhint="done"></label>
+      <form id="loginCard" class="card title-card">
+        <label class="field"><span>닉네임</span><input id="name" name="username" maxlength="10" placeholder="2~10자" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="next"></label>
+        <label class="field"><span>PIN 번호</span><input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="숫자 4자리" autocomplete="off" enterkeyhint="go"></label>
+        <button id="login" type="button" class="btn primary big">입장하기</button>
+        <p class="hint">처음이면 새로 만들고, 전에 쓰던 닉네임이면 기록을 불러와요.</p>
+        <p id="loginErr" class="err" role="alert"></p>
+      </form>
+      <div id="newCard" class="card title-card" hidden>
+        <p class="ask"><b id="newName"></b> 님은 처음이시네요!<br>이 닉네임으로 새로 만들까요?</p>
+        <p class="hint">PIN은 다시 알려 드릴 수 없으니 꼭 기억해 주세요.</p>
+        <button id="newYes" class="btn primary big">새로 만들기</button>
+        <button id="newNo" class="btn ghost">닉네임 고치기</button>
+      </div>
+      <div id="homeCard" class="card title-card" hidden>
+        <div class="prof"><div><b id="pName"></b><small id="pInfo"></small><small id="pBadges" class="pb"></small></div><button id="logout" class="btn ghost small">나가기</button></div>
         <button id="rejoin" class="btn yellow" hidden></button>
         <button id="create" class="btn primary big">방 만들기</button>
         <div class="join-row">
@@ -39,7 +52,7 @@
           <button id="join" class="btn blue">입장</button>
         </div>
         <button id="solo" class="btn ghost">혼자 연습하기</button>
-        <p id="titleErr" class="err" role="alert"></p>
+        <p id="homeErr" class="err" role="alert"></p>
       </div>
     </div>
     <div class="corner"><button class="icon-btn" data-toggle="mute"></button><button class="icon-btn" data-toggle="vib"></button></div>

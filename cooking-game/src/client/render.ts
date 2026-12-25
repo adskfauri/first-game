@@ -33,12 +33,13 @@ export class Renderer {
 
   constructor(cv: HTMLCanvasElement) { this.cv = cv; this.g = cv.getContext('2d', { alpha: false })!; }
 
-  resize(w: number, h: number, hud: number, safe: { l: number; r: number; b: number }) {
+  /** fitH: 주방 크기를 맞출 높이. 라운드 중 주소창이 사라져 화면이 조금 커져도 주방이 튀지 않게 따로 받는다 */
+  resize(w: number, h: number, fitH: number, hud: number, safe: { l: number; r: number; b: number }) {
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.W = w; this.H = h;
     this.cv.width = Math.round(w * this.dpr); this.cv.height = Math.round(h * this.dpr);
     const side = Math.min(84, w * 0.13); // 오른쪽 버튼이 주방을 가리지 않을 여백
-    const aw = w - safe.l - safe.r - 6 - side, ah = h - hud - safe.b - 6;
+    const aw = w - safe.l - safe.r - 6 - side, ah = fitH - hud - safe.b - 6;
     this.T = Math.min(aw / (COLS + 0.2), ah / (ROWS + LIFT + 0.12), 110);
     this.ox = Math.max(safe.l + 6, Math.min((w - this.T * COLS) / 2, w - safe.r - side - this.T * COLS));
     this.oy = hud + this.T * LIFT + (ah - this.T * (ROWS + LIFT + 0.12)) / 2;
@@ -220,7 +221,7 @@ export class Renderer {
         if (s.cs === CS.COOK) { g.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 3; i++) { const q = (this.t * 1.7 + i * 0.37) % 1; g.beginPath(); g.arc((cx + Math.sin(i * 9 + Math.floor(this.t * 1.7 + i * 0.37) * 3) * 0.17) * T, (cy - 0.05) * T, q * T * 0.05, 0, 7); g.fill(); } }
         g.restore();
       } else {
-        if (s.cs === CS.BURNT) { g.save(); g.filter = 'brightness(.28) saturate(.4)'; this.img(k?.out ?? s.c[0]!, cx, cy - 0.04, 0.5); g.restore(); }
+        if (s.cs === CS.BURNT) this.img(`burnt:${k?.out ?? s.c[0]!}`, cx, cy - 0.04, 0.5);
         else if (s.cs >= CS.DONE && k) this.img(k.out, cx, cy - 0.04, 0.52);
         else s.c.forEach((id, i) => this.img(id, cx + (i - (s.c.length - 1) / 2) * 0.24, cy - 0.04 + wob, s.c.length > 1 ? 0.38 : 0.5));
       }

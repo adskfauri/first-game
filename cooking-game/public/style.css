@@ -5,8 +5,8 @@ body{font-family:Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:var(-
 button,input{font:inherit;color:inherit}
 input{-webkit-user-select:text;user-select:text}
 [hidden]{display:none!important}
-#app{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;overflow:hidden}
-#app.rot{width:100vh;width:100dvh;height:100vw;height:100dvw;transform-origin:0 0;transform:rotate(90deg) translateY(-100%);--sl:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-left,0px)}
+#app{position:fixed;left:0;top:0;width:100vw;height:var(--app-h,100vh);height:100dvh;overflow:hidden}
+#app.rot{width:var(--app-h,100vh);width:100dvh;height:100vw;transform-origin:0 0;transform:rotate(90deg) translateY(-100%);--sl:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-left,0px)}
 .screen,.overlay{position:absolute;inset:0;display:none}
 .screen.on{display:block}
 .screen.center.on{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
@@ -51,6 +51,17 @@ input:focus{border-color:var(--blu)}
 .port .logo canvas{width:min(84%,330px)}
 .short .title-card{gap:7px;padding:10px}
 .short .err:empty{display:none}
+
+.hint{font-size:15px;text-align:center;opacity:.8}
+.ask{font-size:20px;text-align:center}.ask b,.prof b{font-weight:400;color:var(--pri-d)}
+.prof{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.prof>div{min-width:0}.prof b{font-size:23px;line-height:1.1}
+.prof small{display:block;font-size:14.5px;line-height:1.25}
+.pb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8a6a55}
+
+.short .corner{right:auto;left:calc(12px + var(--sl))}
+.hint,.err,.ask{word-break:keep-all}
+.hint:has(+.err:not(:empty)){display:none}
 
 /* 로비 */
 .lobby-in{min-height:100%;display:flex;gap:14px;max-width:1080px;margin:auto}
@@ -151,6 +162,9 @@ input:focus{border-color:var(--blu)}
 .count strong{font-weight:400;font-size:104px;line-height:1;color:#ffe066;-webkit-text-stroke:14px var(--ink);paint-order:stroke fill}
 .count strong.pop{animation:num .9s}
 @keyframes num{0%{transform:scale(1.8);opacity:0}25%{transform:scale(1);opacity:1}}
+.short .count strong:not(.word){font-size:84px;-webkit-text-stroke-width:12px}
+.count strong.word{font-size:46px;-webkit-text-stroke-width:9px}
+.narrow .count .dish>img{width:36px;height:36px}
 #countIntro{max-width:94%}
 #countIntro .card{padding:8px 12px}
 #countIntro h2{font-weight:400;font-size:23px;text-align:center}

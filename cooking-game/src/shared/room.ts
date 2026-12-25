@@ -1,6 +1,7 @@
 // 방 상태 기계: 로비 → 카운트다운 → 플레이 ↔ 일시정지 → 결과. 네트워크와 무관한 순수 로직.
 import { STAGES } from './data.ts';
 import { applyInput, makeResult, newGame, ping, tick, type GameState, type Result } from './game.ts';
+import type { RoundRecord } from './profile.ts';
 import type { ClientMsg, Phase, RoomInfo, ServerMsg, Snap, SnapStation } from './protocol.ts';
 
 export const TICK = 1 / 40;
@@ -8,10 +9,15 @@ export const SNAP_EVERY = 2; // 40Hz 시뮬레이션, 20Hz 스냅샷
 export const COUNTDOWN = 4;
 export const RESUME_COUNTDOWN = 3;
 
-export interface Slot { token: string; name: string; ready: boolean; online: boolean; prog: number }
+export interface Slot { id: string; name: string; ready: boolean; online: boolean }
+/** 입장하는 사람. id는 프로필 열쇠, prog는 해금된 스테이지 */
+export interface Joiner { id: string; name: string; prog: number }
+/** 아직 프로필에 저장하지 못한 라운드 결과 */
+export interface Pending { id: string; rec: RoundRecord }
 export interface RoomSave {
   v: 1; code: string; solo: boolean; slots: (Slot | null)[]; phase: Phase; cd: number; stage: number; unlocked: number;
   reason: string; alone: boolean; game: GameState | null; result: Result | null; round: number;
+  uid: string; pending: Pending[];
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -21,21 +27,23 @@ export class RoomCore {
   s: RoomSave;
   /** slot이 null이면 전원에게 */
   private out: (slot: number | null, msg: ServerMsg) => void;
-  private newToken: () => string;
   private seed: () => number;
+  /** 테스트용 라운드 길이(초). 0이면 스테이지 기본값 */
+  private roundTime: number;
   private ticks = 0;
   private lastSt = '';
   private lastOr = '';
   private clock = 0;
 
   constructor(
-    init: { code: string; solo: boolean } | RoomSave,
-    io: { out: (slot: number | null, msg: ServerMsg) => void; token: () => string; seed: () => number },
+    init: { code: string; solo: boolean; uid?: string } | RoomSave,
+    io: { out: (slot: number | null, msg: ServerMsg) => void; seed: () => number; roundTime?: number },
   ) {
-    this.out = io.out; this.newToken = io.token; this.seed = io.seed;
+    this.out = io.out; this.seed = io.seed; this.roundTime = io.roundTime ?? 0;
     this.s = 'v' in init ? init : {
       v: 1, code: init.code, solo: init.solo, slots: init.solo ? [null] : [null, null], phase: 'lobby', cd: 0, stage: 0,
       unlocked: 0, reason: '', alone: false, game: null, result: null, round: 0,
+      uid: init.uid ?? '', pending: [],
     };
   }
 
@@ -50,27 +58,28 @@ export class RoomCore {
   private get allOnline() { return this.s.slots.every((p) => p?.online); }
 
   // ---- 입장/퇴장 ----
-  /** 앉을 자리: 내 토큰 자리 → 빈자리 → 끊긴 자리(다른 브라우저로 다시 온 경우). 꽉 찼으면 -1 */
-  pickSlot(token?: string): number {
-    const { slots } = this.s;
-    const mine = token ? slots.findIndex((p) => p?.token === token) : -1;
+  /**
+   * 앉을 자리: 내가 앉았던 자리 → 빈자리 → (라운드 중이 아니면) 끊긴 자리. 꽉 찼으면 -1
+   * 라운드 중에는 끊긴 사람이 돌아올 수 있게 자리를 지켜 준다.
+   */
+  pickSlot(id: string): number {
+    const { slots, phase } = this.s;
+    const mine = slots.findIndex((p) => p?.id === id);
     if (mine >= 0) return mine;
     const empty = slots.findIndex((p) => !p);
-    return empty >= 0 ? empty : slots.findIndex((p) => !p!.online);
+    if (empty >= 0) return empty;
+    return phase === 'lobby' || phase === 'result' ? slots.findIndex((p) => !p!.online) : -1;
   }
 
   /** 성공하면 자리 번호, 꽉 찼으면 -1 */
-  join(m: { token?: string; name: string; prog: number }): number {
+  join(m: Joiner): number {
     const { slots } = this.s;
-    const i = this.pickSlot(m.token);
+    const i = this.pickSlot(m.id);
     if (i < 0) return -1;
-    if (!m.token || slots[i]?.token !== m.token) {
-      slots[i] = { token: this.newToken(), name: m.name, ready: false, online: true, prog: m.prog };
-    } else {
-      Object.assign(slots[i]!, { online: true, name: m.name, prog: Math.max(m.prog, slots[i]!.prog) });
-    }
+    if (slots[i]?.id !== m.id) slots[i] = { id: m.id, name: m.name, ready: false, online: true };
+    else Object.assign(slots[i]!, { online: true, name: m.name });
     this.s.unlocked = Math.max(this.s.unlocked, m.prog);
-    this.out(i, { t: 'welcome', token: slots[i]!.token, you: i, code: this.s.code });
+    this.out(i, { t: 'welcome', you: i, code: this.s.code });
     this.stopPlayer(i);
     if (this.s.phase === 'paused' && this.s.reason === 'offline' && this.allOnline) this.countdown(RESUME_COUNTDOWN);
     this.lastSt = this.lastOr = '';
@@ -175,6 +184,7 @@ export class RoomCore {
     const s = this.s;
     s.stage = stage; s.round++; s.alone = false; s.result = null;
     s.game = newGame(stage, s.slots.length, this.seed());
+    if (this.roundTime > 0) s.game.time = this.roundTime;
     this.lastSt = this.lastOr = '';
     this.countdown(COUNTDOWN);
     this.sendRoom(); this.sendSnap();
@@ -202,6 +212,9 @@ export class RoomCore {
     const r = makeResult(s.game!);
     if (r.stars > 0) s.unlocked = Math.max(s.unlocked, Math.min(STAGES.length - 1, s.stage + 1));
     s.result = { ...r, unlocked: s.unlocked };
+    if (!s.solo) s.slots.forEach((p, i) => {
+      if (p) s.pending.push({ id: p.id, rec: { key: `${s.uid}:${s.round}`, stage: s.stage, score: r.score, stars: r.stars, served: r.stats[i]!.serve, badge: r.badges[i]!.title } });
+    });
     s.phase = 'result';
     s.slots.forEach((p) => { if (p) p.ready = false; });
     this.sendRoom();
