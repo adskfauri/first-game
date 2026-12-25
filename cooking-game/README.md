@@ -111,7 +111,11 @@ src/shared/   서버·클라이언트 공용 순수 로직
   protocol.ts   메시지 형식과 검증
   profile.ts    닉네임·PIN 규칙, 로그인, 잠금, 기록 반영
 src/server/   Worker + Durable Object 2종(방 코드마다 RoomDO, 닉네임마다 ProfileDO. 둘 다 SQLite 저장)
-src/client/   Canvas 2D 렌더러, 예측/보간, 터치 입력, 합성 사운드, 화면
+src/client/   3D 화면(Three.js), 예측/보간, 터치 입력, 합성 사운드, UI
+  render3d.ts   카메라·조명·매 프레임 갱신, 이름·진행 막대(2D 캔버스를 위에 겹침)
+  geo.ts foods.ts kitchen.ts chef3d.ts   기본 도형을 조합한 모델(외부 모델 파일 없음)
+  fx.ts quality.ts icons.ts   파티클, 화질 자동 조절, 주문 카드용 그림 찍기
+  render.ts sprites.ts   예전 2D 화면. WebGL2가 없는 기기에서만 쓴다
 ```
 
 - 서버가 40Hz로 시뮬레이션하고 20Hz로 스냅샷을 보냅니다. 클라이언트는 입력만 보냅니다.
@@ -122,4 +126,6 @@ src/client/   Canvas 2D 렌더러, 예측/보간, 터치 입력, 합성 사운�
 
 새 스테이지는 `data.ts`의 `STAGES`에 지도와 레시피를 추가하면 됩니다. 테스트가 모든 시설에 닿을 수 있는지, 봇이 깰 수 있는지 확인해 줍니다.
 
-글꼴은 [Jua](https://fonts.google.com/specimen/Jua)(SIL OFL 1.1)를 함께 배포합니다.
+글꼴은 [Jua](https://fonts.google.com/specimen/Jua)(SIL OFL 1.1), 3D는 [Three.js](https://threejs.org)(MIT)를 빌드에 포함해 함께 배포합니다. 외부 CDN은 쓰지 않습니다.
+
+화질은 4단계(픽셀 비율, 그림자, 파티클 양)이며 프레임이 느리면 라운드 중에 저절로 내려갑니다.
