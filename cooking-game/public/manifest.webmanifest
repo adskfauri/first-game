@@ -1,0 +1,1 @@
+{ "name": "둘이서 한 주방", "short_name": "한 주방", "start_url": "/", "display": "fullscreen", "orientation": "landscape", "background_color": "#ffd9a8", "theme_color": "#ff8a5c", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
