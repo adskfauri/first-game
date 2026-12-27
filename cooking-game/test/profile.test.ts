@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_FAILS, ProfileCore, cleanNick, nickKey, validPin, type ProfileSave } from '../src/shared/profile.ts';
+import { STAGES } from '../src/shared/data.ts';
 
 function make() {
   let disk = '';
@@ -33,7 +34,8 @@ describe('프로필', () => {
     const made = await m.c.login('여보', '7391', true);
     if (!made.ok) throw new Error();
     m.c.record(rec());
-    expect(m.disk()).not.toContain('7391');
+    // 무작위 해시와 시각 숫자에는 우연히 7391이 들어갈 수 있어 빼고 본다
+    expect(m.disk().replace(/[0-9a-f]{32,}|\d{13}/g, '')).not.toContain('7391');
     expect(m.disk()).not.toContain(made.session);
     const c2 = m.reload(), again = await c2.login('여보', '7391', false);
     expect(again).toMatchObject({ ok: true, created: false, profile: { name: '여보', served: 4, unlocked: 1, stages: { 0: { score: 300, stars: 1 } }, badges: { '칼질 장인': 1 } } });
@@ -62,7 +64,17 @@ describe('프로필', () => {
     c.record(rec()); c.record(rec());
     c.record(rec({ key: 'r2', score: 100, stars: 0, served: 1, badge: '설거지 요정' }));
     expect(c.s!.profile).toMatchObject({ rounds: 2, served: 5, unlocked: 1, stages: { 0: { score: 300, stars: 1 } }, badges: { '칼질 장인': 1, '설거지 요정': 1 } });
-    c.record(rec({ key: 'r3', stage: 5, stars: 3 }));
-    expect(c.s!.profile.unlocked).toBe(5);
+    c.record(rec({ key: 'r3', stage: STAGES.length - 1, stars: 3 }));
+    expect(c.s!.profile.unlocked).toBe(STAGES.length - 1);
+  });
+  it('스테이지가 6개이던 때 마지막까지 깬 기록은 새 스테이지로 이어진다', async () => {
+    const { c } = make();
+    await c.login('여보', '1111', true);
+    const old = structuredClone(c.s!);
+    old.profile.unlocked = 5; old.profile.stages = { 5: { score: 400, stars: 1 } };
+    const again = await new ProfileCore(old, () => {}).login('여보', '1111', false);
+    expect(again.ok && again.profile.unlocked).toBe(6);
+    old.profile.unlocked = 5; old.profile.stages = { 5: { score: 90, stars: 0 } };
+    expect(new ProfileCore(old, () => {}).s!.profile.unlocked).toBe(5);
   });
 });

@@ -96,7 +96,48 @@ const bowl = (soup: string, edge: string, body = '#fff', bodyEdge = '#c0b6a6') =
 };
 const tteokStick = (x: number, y: number, rot: number, col: string, edge: string) => at(x, y, 1, rot, () => { rr(-13, -5, 26, 10, 5, col, edge, 2.5); shine(-5, -2, 4, 1.4, 0); });
 
+const berryAt = (x: number, y: number, s: number, cut: boolean) => at(x, y, s, 0, () => {
+  path('M-18 -8 C-20 14 -6 24 0 26 C6 24 20 14 18 -8 C10 -16 -10 -16 -18 -8Z', '#f0304a', '#a81b30');
+  if (cut) path('M-10 -4 C-10 8 -4 16 0 18 C4 16 10 8 10 -4Z', '#ffd0d2'); else for (const [a, b] of [[-8, 0], [6, -2], [-2, 10], [8, 9]] as const) el(a, b, 1.8, 2.4, '#ffe08a');
+  path('M-14 -10 L0 -17 L14 -10 L4 -7 L0 -3 L-4 -7Z', '#58ae45', '#2f7425', 2);
+});
+const bananaDisc = (x: number, y: number, r: number) => { el(x, y, r, r * 0.9, '#fff0b0', '#d3a72c'); el(x, y, r * 0.3, r * 0.26, '#d8b45c'); };
+const friesAt = (raw: boolean) => { for (const [x, y, r] of [[-20, 6, 0.2], [-8, 4, -0.2], [6, 8, 0.15], [19, 5, -0.25], [-2, -8, 1.2], [6, -12, 0.5]] as const) at(x, y, 1, r, () => rr(-5, -20, 10, 38, 3, raw ? '#fff0b8' : '#ffc93c', raw ? '#cdb468' : '#c08411', 2.5)); };
+const pizzaAt = (top: string) => {
+  el(0, 2, 38, 34, '#e2a050', '#9a5f1f'); el(0, 1, 31, 27, '#ffcf4a', '#d9452b');
+  for (const [x, y] of [[-14, -8], [13, -10], [-15, 11], [14, 10], [0, 1]] as const) {
+    if (top === 'tomato_c') tomSlice(x, y, 8); else if (top === 'sausage') el(x, y, 7, 6.4, '#d9503a', '#96291a', 0, 2);
+    else if (top === 'corn') for (const [a, b] of [[-4, 0], [4, -2], [0, 5]] as const) el(x + a, y + b, 3.4, 3, '#ffe34a', '#c98e0d', 0, 1.5);
+    else at(x, y, 0.36, x * 0.02, () => path('M-26 2 C-26 -26 26 -26 26 2 C20 8 12 6 9 6 L10 24 L-10 24 L-9 6 C-12 6 -20 8 -26 2Z', '#ffeeda', '#9b6c44', 5));
+  }
+};
+const cakes = (y = 14) => { for (let i = 0; i < 3; i++) el(0, y - i * 9, 33, 15, i === 2 ? '#c9782e' : '#eba954', '#8f5218'); };
+const steakAt = () => { path('M-32 2 C-34 -20 -8 -28 12 -22 C34 -18 38 4 26 16 C10 30 -28 28 -32 2Z', '#8a4526', '#4a200f'); path('M-20 -8 L-10 16 M-6 -14 L6 16 M10 -14 L20 8', undefined, '#4a200f', 4); };
+
 const ITEMS: Record<string, () => void> = {
+  salmon: () => { path('M-36 8 C-30 -20 20 -28 36 -10 C36 8 10 24 -30 22Z', '#ff8352', '#b84a22'); path('M-18 -8 L-12 18 M0 -14 L6 14 M17 -14 L22 4', undefined, '#ffd9c2', 4); },
+  salmon_c: () => { for (const y of [-14, 0, 14]) at(0, y, 1, -0.1, () => { rr(-28, -8, 56, 16, 7, '#ff8352', '#b84a22'); path('M-12 -6 L-8 6 M4 -6 L8 6', undefined, '#ffd9c2', 3); }); },
+  dough: () => { el(0, 4, 33, 26, '#fbeccb', '#c9a86a'); el(-8, -6, 12, 6, '#fffaf0'); },
+  dough_c: () => { el(0, 2, 38, 30, '#f3dcb0', '#c9a86a'); el(0, 1, 30, 23, '#fbeccb'); },
+  pizza_t: () => pizzaAt('tomato_c'), pizza_m: () => pizzaAt('mushroom_c'), pizza_s: () => pizzaAt('sausage'), pizza_c: () => pizzaAt('corn'),
+  tortilla: () => { for (const y of [10, 4, -2]) el(0, y, 36, 24, '#f7dfa6', '#c39a4c'); for (const [x, y] of [[-14, -6], [10, -10], [14, 4], [-4, 6]] as const) el(x, y, 5, 3, '#dba65a'); },
+  beef_k: () => { for (const [x, y] of [[-15, 8], [14, 10], [0, -9], [20, -11], [-21, -12]] as const) rr(x - 10, y - 9, 20, 18, 4, '#8a4a28', '#4a2210'); },
+  batter: () => { path('M20 -10 L36 -36', undefined, '#a8703a', 6); bowl('#fff0c2', '#dcc07a', '#7fc4d8', '#3f8398'); },
+  pancake: () => cakes(),
+  strawberry: () => berryAt(0, 0, 1.4, false),
+  strawberry_c: () => { berryAt(-15, 8, 0.75, true); berryAt(15, 8, 0.75, true); berryAt(0, -12, 0.75, true); },
+  banana: () => { path('M-30 -18 C-24 14 10 28 34 8 C38 4 34 0 30 2 C10 10 -12 0 -20 -22Z', '#ffd52f', '#b98d0e'); path('M-30 -18 L-32 -28', undefined, '#6b4a22', 7); },
+  banana_c: () => { bananaDisc(-15, 9, 15); bananaDisc(15, 10, 15); bananaDisc(0, -10, 16); },
+  choco: () => { rr(-19, -10, 38, 42, 8, '#6a3719', '#3b1c0a'); path('M-9 -10 L0 -34 L9 -10Z', '#ffd23f', '#b98d0e'); rr(-19, 2, 38, 15, 0, '#fff3dc'); },
+  icecream: () => { el(-12, -8, 16, 15, '#fff4d8', '#cbb98c'); el(12, -8, 16, 15, '#ffc4d6', '#c97f97'); path('M-30 0 L30 0 L24 30 L-24 30Z', '#ff9dbb', '#b8527a'); },
+  potato: () => { el(0, 2, 33, 25, '#d2a059', '#8a6128', 0.3); for (const [x, y] of [[-10, -6], [10, 2], [-2, 12]] as const) el(x, y, 2.6, 2, '#8a6128'); },
+  potato_c: () => friesAt(true), fries: () => friesAt(false),
+  carrot: () => at(0, 0, 1, 0.7, () => { path('M0 -22 C-6 -34 -16 -36 -18 -40 M0 -22 L0 -44 M0 -22 C6 -34 16 -36 18 -40', undefined, '#4bad3e', 7); path('M-14 -18 C-14 8 -4 30 0 40 C4 30 14 8 14 -18 C8 -26 -8 -26 -14 -18Z', '#ff8622', '#b55409'); path('M-10 -4 L0 -4 M2 8 L8 8', undefined, '#b55409', 3); }),
+  carrot_c: () => { for (const [x, y] of [[-15, 9], [15, 10], [0, -10]] as const) { el(x, y, 15, 13, '#ff8a25', '#b55409'); el(x, y, 7, 6, '#ffb566'); } },
+  curry_p: () => { rr(-25, -32, 50, 64, 5, '#ffbf2b', '#b37c08'); rr(-25, -32, 50, 15, 5, '#c9452c'); el(0, 8, 17, 12, '#fffaf0'); el(4, 8, 10, 7, '#a3591c'); },
+  curry: () => { bowl('#b9691d', '#7a400b'); for (const [x, y, k] of [[-14, -8, '#ff8a25'], [4, -12, '#ffe39a'], [14, -3, '#ff8a25'], [-4, 0, '#ffe39a']] as const) rr(x - 5, y - 4, 10, 8, 2, k); },
+  stew: () => { bowl('#fff1d2', '#d8c190', '#d9704a', '#8f3f20'); for (const [x, y, k] of [[-14, -8, '#ff8a25'], [4, -12, '#ffe39a'], [14, -3, '#ff8a25'], [-4, 0, '#ffe39a']] as const) rr(x - 5, y - 4, 10, 8, 2, k, '#c9a86a', 1); },
+  steak_k: () => steakAt(),
   lettuce: () => {
     el(0, 4, 33, 30, '#7cc34e', '#4a8f2f'); leaf(-15, 0, 1.15, -0.5, '#93d45f'); leaf(15, 2, 1.15, 0.5, '#93d45f');
     leaf(0, -8, 1.1, 0, '#b4e37c'); leaf(0, 12, 0.95, 3.1, '#c9ee95');
@@ -177,6 +218,24 @@ const SALAD = new Set(['lettuce_c', 'tomato_c', 'cucumber_c']);
 export function drawFood(ctx: C, comps: string[]) {
   c = ctx;
   const has = (id: string) => comps.includes(id);
+  if (has('fries') && comps.length > 1) { at(-8, -4, 0.78, 0, () => drawFood(ctx, comps.filter((v) => v !== 'fries'))); at(19, 12, 0.42, 0.3, () => friesAt(false)); return; }
+  if (has('tortilla') && comps.length > 1) {
+    if (has('lettuce_c')) for (const x of [-18, -6, 6, 18]) leaf(x, -10, 0.6, x * 0.02);
+    if (has('beef_k')) for (const x of [-12, 0, 12]) rr(x - 6, -16, 12, 12, 3, '#8a4a28', '#4a2210', 2);
+    if (has('shrimp_k')) for (const x of [-9, 10]) shrimpAt(x, -10, 0.6, 0, true);
+    if (has('tomato_c')) for (const x of [-14, 2, 16]) el(x, -14, 5, 5, '#ef4f3f', '#b52f26', 0, 2);
+    path('M-32 14 C-30 -16 30 -16 32 14Z', '#f3c86e', '#b98a2f'); return;
+  }
+  if (has('pancake')) {
+    at(0, 0, 0.8, 0, () => cakes(16)); if (has('choco')) el(0, -5, 20, 7, '#5a2c12'); if (has('icecream')) el(0, -14, 12, 11, '#fff4d8', '#cbb98c', 0, 2);
+    if (has('strawberry_c')) { berryAt(-14, -4, 0.45, true); berryAt(14, -4, 0.45, true); } if (has('banana_c')) { bananaDisc(-11, -7, 8); bananaDisc(10, -7, 8); } return;
+  }
+  if (has('icecream') && comps.length > 1) { el(-9, -10, 12, 11, '#fff4d8', '#cbb98c', 0, 2); el(9, -10, 12, 11, '#ffc4d6', '#c97f97', 0, 2); if (has('strawberry_c')) berryAt(-6, -20, 0.5, true); if (has('banana_c')) bananaDisc(12, -18, 8); path('M-24 -6 L24 -6 L12 18 L-12 18Z', 'rgba(200,236,250,.9)', '#7fb6cc'); return; }
+  if (has('curry') && has('rice_k')) { el(9, 2, 22, 17, '#b9691d', '#7a400b', 0, 2); for (const [x, y, k] of [[14, -4, '#ff8a25'], [6, 8, '#ffe39a'], [20, 6, '#ff8a25']] as const) rr(x - 4, y - 4, 8, 8, 2, k); el(-13, 0, 15, 15, '#fffef8', '#d0c6ae', 0, 2); return; }
+  if (has('rice_k') && comps.length === 2 && (has('salmon_c') || has('egg_k') || has('shrimp_k'))) {
+    for (const y of [-9, 10]) { rr(-20, y - 5, 40, 14, 7, '#fffef8', '#d0c6ae', 2); rr(-23, y - 11, 46, 11, 5, has('salmon_c') ? '#ff8352' : has('egg_k') ? '#ffd84c' : '#ffa06a', '#a8562c', 2); if (has('egg_k')) rr(-4, y - 12, 8, 20, 1, '#253a2c'); else path(`M-10 ${y - 9} L-7 ${y - 2} M6 ${y - 9} L9 ${y - 2}`, undefined, '#ffe3d2', 3); }
+    return;
+  }
   if (comps.every((v) => SALAD.has(v))) {
     if (has('lettuce_c')) for (const [x, y, r] of [[-15, 2, -0.7], [14, 4, 0.8], [0, -9, 0.2], [2, 11, 2.7]] as const) leaf(x, y, 0.72, r, r > 1 ? '#b4e37c' : '#8ed05a');
     if (has('tomato_c')) { tomSlice(-11, 6, 10); tomSlice(8, -6, 10); }
@@ -193,7 +252,7 @@ export function drawFood(ctx: C, comps: string[]) {
     return;
   }
   if (has('patty_k') && comps.length > 1) { pattyAt(6); if (has('cheese')) path('M-26 5 L26 5 L16 12 L-14 11Z', '#ffd23d', '#cf9a12', 2); if (has('lettuce_c')) leaf(-8, -4, 0.8, 0.3); if (has('tomato_c')) tomSlice(12, -5, 10); return; }
-  if (has('gim') && has('rice_k') && has('danmuji_c')) {
+  if (has('gim') && has('rice_k') && (has('danmuji_c') || has('salmon_c'))) {
     const e = has('egg_k');
     for (const [x, y] of [[-18, -5], [0, -9], [18, -5], [-9, 9], [10, 9]] as const) kimbapAt(x, y, 12, e);
     return;

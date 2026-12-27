@@ -59,11 +59,18 @@ export type LoginResult =
   | { ok: true; created: boolean; session: string; profile: Profile }
   | { ok: false; code: 'new' | 'taken' | 'pin' | 'locked'; wait?: number; left?: number };
 
+/** 별을 받은 스테이지의 다음 단계까지 열린다. 스테이지가 나중에 추가돼도 예전 기록으로 이어서 열어 준다. */
+export const unlockedOf = (unlocked: number, stages: Record<string, StageBest>) =>
+  Math.min(STAGES.length - 1, Math.max(unlocked, ...Object.entries(stages).map(([i, b]) => (b.stars > 0 ? +i + 1 : 0))));
+
 /** 닉네임 하나를 담당하는 저장소. save가 null이면 아직 없는 닉네임 */
 export class ProfileCore {
   s: ProfileSave | null;
   private persist: () => void;
-  constructor(save: ProfileSave | null, persist: () => void) { this.s = save; this.persist = persist; }
+  constructor(save: ProfileSave | null, persist: () => void) {
+    this.s = save; this.persist = persist;
+    if (save) save.profile.unlocked = unlockedOf(save.profile.unlocked, save.profile.stages);
+  }
 
   /** create=false면 불러오기만, true면 새로 만들기만 한다(이미 있으면 거부). */
   async login(name: string, pin: string, create: boolean, now = Date.now()): Promise<LoginResult> {

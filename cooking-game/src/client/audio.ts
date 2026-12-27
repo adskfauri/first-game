@@ -10,7 +10,10 @@ export function unlock() {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     ac = new AC();
-    master = ac.createGain(); master.connect(ac.destination);
+    master = ac.createGain();
+    const limit = ac.createDynamicsCompressor(); // 소리가 여럿 겹쳐도 갑자기 커지지 않게
+    limit.threshold.value = -20; limit.ratio.value = 8; limit.attack.value = 0.004; limit.release.value = 0.2;
+    master.connect(limit); limit.connect(ac.destination);
     music = ac.createGain(); music.gain.value = 0.16; music.connect(master);
     noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noise.getChannelData(0);
@@ -45,7 +48,7 @@ const SFX: Record<string, (v: number) => void> = {
   chop: () => { hiss(0, 0.045, 0.5, 2600, 0.8); tone(190, 0, 0.06, 0.3, 'triangle', 110); },
   chopped: () => { tone(660, 0, 0.08, 0.2); tone(990, 0.07, 0.12, 0.2); },
   sizzle: () => hiss(0, 0.7, 0.25, 5200, 0.6, 'highpass'),
-  done: () => { tone(1318, 0, 0.14, 0.26, 'sine'); tone(1760, 0.12, 0.3, 0.26, 'sine'); },
+  done: () => { tone(880, 0, 0.12, 0.17, 'sine'); tone(1175, 0.11, 0.2, 0.15, 'sine'); },
   warn: () => { for (const t of [0, 0.16, 0.32]) tone(880, t, 0.1, 0.16, 'square'); },
   burnt: () => { hiss(0, 0.6, 0.3, 900, 0.7, 'lowpass'); tone(240, 0, 0.45, 0.25, 'sawtooth', 90); },
   scrape: () => hiss(0, 0.1, 0.3, 1800, 2),
@@ -66,10 +69,10 @@ const SFX: Record<string, (v: number) => void> = {
   ping: (v) => { const a = v ? [1175, 1175] : [880, 1318]; a.forEach((f, i) => tone(f, i * 0.12, 0.18, 0.3, 'sine')); },
   dash: () => hiss(0, 0.16, 0.2, 700, 0.8, 'bandpass', 2200),
   count: () => tone(659, 0, 0.16, 0.3, 'square'),
-  go: () => { tone(1046, 0, 0.5, 0.26, 'square'); tone(1318, 0, 0.5, 0.2, 'triangle'); },
-  clock: (v) => (v > 5 ? [0, 0.15].forEach((t) => tone(988, t, 0.1, 0.2, 'square')) : tone(784, 0, 0.12, 0.26, 'square')),
-  finish: () => [784, 784, 1046].forEach((f, i) => tone(f, i * 0.16, i === 2 ? 0.6 : 0.13, 0.28, 'square')),
-  star: (v) => { const f = [659, 784, 1046][v] ?? 1046; tone(f, 0, 0.3, 0.3); tone(f * 2, 0.04, 0.35, 0.14, 'sine'); },
+  go: () => { tone(784, 0, 0.28, 0.2); tone(1046, 0, 0.28, 0.12, 'sine'); },
+  clock: (v) => (v > 5 ? [0, 0.15].forEach((t) => tone(784, t, 0.1, 0.18)) : tone(659, 0, 0.11, 0.2)),
+  finish: () => [523, 659, 784].forEach((f, i) => tone(f, i * 0.14, i === 2 ? 0.34 : 0.14, 0.18)),
+  star: (v) => { const f = [659, 784, 1046][v] ?? 1046; tone(f, 0, 0.24, 0.18); tone(f * 1.5, 0.04, 0.24, 0.07, 'sine'); },
   join: () => { tone(587, 0, 0.12, 0.22); tone(880, 0.1, 0.22, 0.22); },
 };
 export function sfx(name: string, v = 0) {
@@ -86,7 +89,7 @@ const MEL = [
 let timer = 0, step = 0, next = 0, bpm = 112, root = 262;
 export function startMusic(stage: number) {
   stopMusic();
-  root = 262 * 2 ** ([0, 2, -2, 3, -3, -5][stage]! / 12); bpm = [108, 114, 116, 104, 110, 118][stage]!;
+  root = 262 * 2 ** ([0, 2, -2, 3, -3, -5, 5, 1, 4, 7, -4, -1][stage]! / 12); bpm = [108, 114, 116, 104, 110, 118, 106, 112, 120, 110, 102, 122][stage]!;
   step = 0; next = 0;
   timer = window.setInterval(() => {
     if (!ac || ac.state !== 'running' || store.mute || document.hidden) { next = 0; return; }
