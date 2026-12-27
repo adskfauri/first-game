@@ -55,7 +55,7 @@ export class Renderer3D {
     const b = blob.getContext('2d')!, q = b.createRadialGradient(32, 32, 4, 32, 32, 31); q.addColorStop(0, 'rgba(50,25,20,.6)'); q.addColorStop(0.6, 'rgba(50,25,20,.34)'); q.addColorStop(1, 'rgba(50,25,20,0)'); b.fillStyle = q; b.fillRect(0, 0, 64, 64);
     this.blobMat = new MeshBasicMaterial({ map: new CanvasTexture(blob), transparent: true, depthWrite: false });
     const blobGeo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.chefs = [0, 1].map((i) => { const c = new Chef(i, this.mat, this.blobMat); c.setBlob(blobGeo); c.root.visible = false; return c; });
+    this.chefs = LOOK.map((_, i) => { const c = new Chef(i, this.mat, this.blobMat); c.setBlob(blobGeo); c.root.visible = false; return c; });
     // 지금 누르면 반응할 칸 표시
     this.target = new Mesh(model((g) => { for (const s of [-1, 1]) { g.box('#ffb300', s * 47, 0, 0, 7, 5, 101, 2.4, { glow: 1.5, g: 0 }); g.box('#ffb300', 0, 0, s * 47, 101, 5, 7, 2.4, { glow: 1.5, g: 0 }); } }), this.mat);
     this.glow = new Mesh(new PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#ffe680', transparent: true, opacity: 0.35, depthWrite: false }));

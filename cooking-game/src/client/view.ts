@@ -1,4 +1,4 @@
-// 서버 스냅샷을 화면용 상태로 바꾼다. 내 캐릭터는 예측, 상대는 100ms 뒤를 보간.
+// 서버 스냅샷을 화면용 상태로 바꾼다. 내 캐릭터는 예측, 다른 사람은 100ms 뒤를 보간.
 import { stageMap } from '../shared/data.ts';
 import { findTarget, movePlayer, newStations, tryDash, type Item, type Mover, type Order, type Station, type Target } from '../shared/game.ts';
 import type { Phase, Snap } from '../shared/protocol.ts';

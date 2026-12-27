@@ -68,14 +68,22 @@ export const WARN_GRACE = 9; // 경고 후 탈 때까지
 export const DIRTY_DELAY = 4;
 export const LATE_STAY = 50; // 늦은 주문이 기다려 주는 시간
 export const PING_CD = 0.8;
-export const SOLO_TIME_SCALE = 1.5;
-export const SOLO_TARGET_SCALE = 0.55;
+/** 인원별 난이도(1~4명). every·limit·stars는 스테이지 값에 곱하고, orders·plates는 더한다 */
+export const CREW = [
+  { every: 1.5, limit: 1.5, stars: 0.55, orders: -9, plates: 0 },
+  { every: 1, limit: 1, stars: 1, orders: 0, plates: 0 },
+  { every: 0.75, limit: 0.95, stars: 1.25, orders: 1, plates: 1 },
+  { every: 0.6, limit: 0.88, stars: 1.5, orders: 2, plates: 2 },
+];
 export const MAX_COMBO = 4;
 
-export const targets = (stage: number, solo: boolean): number[] =>
-  STAGES[stage]!.stars.map((s) => (solo ? Math.round((s * SOLO_TARGET_SCALE) / 10) * 10 : s));
-export const starsFor = (stage: number, solo: boolean, score: number) =>
-  targets(stage, solo).filter((t) => score >= t).length;
+/** crew = 함께 하는 사람 수 */
+export const targets = (stage: number, crew: number): number[] =>
+  STAGES[stage]!.stars.map((s) => Math.round((s * CREW[crew - 1]!.stars) / 10) * 10);
+/** 카드가 더 많으면 작은 폰에서 알아보기 어려워 6장까지만 */
+export const maxOrders = (stage: number, crew: number) => Math.min(6, Math.max(3, STAGES[stage]!.maxOrders + CREW[crew - 1]!.orders));
+export const starsFor = (stage: number, crew: number, score: number) =>
+  targets(stage, crew).filter((t) => score >= t).length;
 
 export function newPlayer(x: number, y: number): Player {
   return {
@@ -94,7 +102,7 @@ export function newGame(stage: number, playerCount: number, seed: number): GameS
   const map = stageMap(stage);
   const def = STAGES[stage]!;
   const stations = newStations(stage);
-  stations.find((s) => s.t === 'rack')!.n = def.plates;
+  stations.find((s) => s.t === 'rack')!.n = def.plates + CREW[playerCount - 1]!.plates;
   const g: GameState = {
     stage, solo: playerCount === 1, time: def.time, score: 0, tips: 0, served: 0, missed: 0, combo: 0, bestCombo: 0,
     players: Array.from({ length: playerCount }, (_, i) => newPlayer(...map.spawns[i]!)),
@@ -337,7 +345,7 @@ function addOrder(g: GameState, r?: string) {
     r = cand[Math.floor(rand(g) * cand.length)]!;
   }
   g.lastR = [r, g.lastR[0] ?? ''];
-  const max = def.limit * (g.solo ? SOLO_TIME_SCALE : 1);
+  const max = def.limit * CREW[g.players.length - 1]!.limit;
   g.orders.push({ id: g.orderId++, r, left: max, max, late: false });
   emit(g, 'order', null);
 }
@@ -355,9 +363,9 @@ function tickOrders(g: GameState, dt: number) {
   g.nextOrder -= g.orders.length <= 1 ? dt * 2 : dt; // 손이 비면 다음 주문이 빨리 온다
   const def = STAGES[g.stage]!;
   if (g.nextOrder <= 0) {
-    if (g.orders.length < (g.solo ? Math.min(3, def.maxOrders) : def.maxOrders)) {
+    if (g.orders.length < maxOrders(g.stage, g.players.length)) {
       addOrder(g);
-      g.nextOrder = def.every * (g.solo ? SOLO_TIME_SCALE : 1);
+      g.nextOrder = def.every * CREW[g.players.length - 1]!.every;
     } else g.nextOrder = 0;
   }
 }
@@ -480,7 +488,7 @@ const BADGES: { key: keyof Stats; norm: number; b: Badge }[] = [
 ];
 const DEFAULT_BADGE: Badge = { emoji: '🧸', title: '주방의 마스코트', line: '존재만으로 힘이 됐어요. 진짜로요.' };
 
-/** 행동 통계로 유머 배지를 고른다. 두 사람 배지는 겹치지 않는다. */
+/** 행동 통계로 유머 배지를 고른다. 배지는 서로 겹치지 않는다. */
 export function pickBadges(stats: Stats[]): Badge[] {
   const cand = stats.flatMap((s, p) => BADGES.map((d, bi) => {
     const others = stats.filter((_, i) => i !== p).map((o) => o[d.key]);
@@ -505,7 +513,7 @@ export interface Result {
 export function makeResult(g: GameState): Omit<Result, 'unlocked'> {
   return {
     stage: g.stage, solo: g.solo, score: g.score, tips: g.tips, served: g.served, missed: g.missed, bestCombo: g.bestCombo,
-    stars: starsFor(g.stage, g.solo, g.score), targets: targets(g.stage, g.solo),
+    stars: starsFor(g.stage, g.players.length, g.score), targets: targets(g.stage, g.players.length),
     badges: pickBadges(g.players.map((p) => p.stats)), stats: g.players.map((p) => p.stats),
   };
 }

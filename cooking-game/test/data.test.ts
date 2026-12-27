@@ -36,11 +36,15 @@ describe.each(STAGES.map((s, i) => [s.name, i] as const))('스테이지 데이�
   it('지도 크기와 시작 위치가 올바르다', () => {
     expect(def.map).toHaveLength(ROWS);
     def.map.forEach((r) => expect(r).toHaveLength(COLS));
-    expect(map.spawns).toHaveLength(2);
+    expect(map.spawns).toHaveLength(4);
+    map.spawns.forEach(([x, y], a) => {
+      expect(map.index[Math.floor(y) * COLS + Math.floor(x)]).toBe(-1);
+      map.spawns.slice(a + 1).forEach(([u, v]) => expect(Math.hypot(u - x, v - y)).toBeGreaterThan(1.9));
+    });
     map.tiles.forEach((t) => { if (t.t === 'box') expect(ITEM_NAME[t.box]).toBeTruthy(); });
     for (const t of ['rack', 'sink', 'return', 'serve', 'trash', 'board'] as const) expect(map.tiles.some((v) => v.t === t)).toBe(true);
   });
-  it('두 사람 모두 모든 시설에 걸어서 닿을 수 있다(주방 분리 없음)', () => {
+  it('네 사람 모두 모든 시설에 걸어서 닿을 수 있다(주방 분리 없음)', () => {
     const free = (x: number, y: number) => x >= 0 && y >= 0 && x < COLS && y < ROWS && map.index[y * COLS + x]! < 0;
     for (const [sx, sy] of map.spawns) {
       const seen = new Set<number>(), q = [[Math.floor(sx), Math.floor(sy)]];

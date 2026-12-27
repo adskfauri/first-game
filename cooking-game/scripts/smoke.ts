@@ -1,4 +1,4 @@
-// 통합 스모크 테스트: 로컬 서버를 직접 띄우고 WebSocket 클라이언트 2개로 로그인부터 라운드 종료·프로필 저장까지 돌린다.
+// 통합 스모크 테스트: 로컬 서버를 직접 띄우고 WebSocket 클라이언트 여러 개로 2인·3인·4인 방을 로그인부터 라운드 종료·프로필 저장까지 돌린다.
 // 사용: npm run smoke   (이미 떠 있는 서버를 쓰려면 BASE=http://... — 그 서버에 QA 프로필이 만들어진다)
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -40,7 +40,7 @@ class Client {
   ws: WebSocket; you = -1; room: RoomInfo | null = null; snaps: Snap[] = []; err = ''; closed = false;
   profile: Profile | null = null; result: Result | null = null; events: Record<string, number> = {};
   play = false; private seq = 1; private mem = newMem();
-  private g = { stage: 0, orders: [], stations: newStations(0), players: [newPlayer(0, 0), newPlayer(0, 0)] } as unknown as GameState;
+  private g = { stage: 0, orders: [], stations: newStations(0), players: Array.from({ length: 4 }, () => newPlayer(0, 0)) } as unknown as GameState;
   constructor(code: string, name: string, session: string) {
     this.ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/api/rooms/${code}/ws`);
     this.ws.onopen = () => this.send({ t: 'join', name, session });
@@ -71,8 +71,41 @@ class Client {
   async until(f: () => unknown, ms = 8000) { const t = Date.now(); while (!f() && Date.now() - t < ms) await sleep(20); return !!f(); }
 }
 
+/** 3~4인 방: 가운데 사람이 나간 뒤 셋이 시작하고, 끝나면 돌아와 넷이서 한 판 더 */
+async function crewRoom(id: string) {
+  const names = ['라', '마', '바', '사'].map((c) => `QA${c}${id}`), out: [boolean, string][] = [];
+  const ses = await Promise.all(names.map(async (n) => (await login(n, '2468', true)).body.session!));
+  const { code } = (await (await fetch(`${BASE}/api/rooms`, { method: 'POST' })).json()) as { code: string };
+  const c: Client[] = [];
+  for (let i = 0; i < 4; i++) { c.push(new Client(code, names[i]!, ses[i]!)); await c[i]!.until(() => c[i]!.room); }
+  out.push([c.every((v, i) => v.you === i), '네 명이 0~3번 자리에 앉음']);
+  c[1]!.send({ t: 'leave' }); await c[0]!.until(() => !c[0]!.room!.players[1]);
+  const three = [c[0]!, c[2]!, c[3]!];
+  three.forEach((v) => { v.play = true; v.send({ t: 'ready', v: true }); });
+  await three[2]!.until(() => three[2]!.room?.phase === 'playing');
+  out.push([three.every((v, i) => v.you === i) && three[0]!.snaps.at(-1)!.pl.length === 3, '가운데가 빈 채 셋이 시작 → 자리 번호를 당김']);
+  await three[2]!.until(() => three[0]!.events.chopped && three[0]!.snaps.at(-1)!.pl.every((p) => p.a > 1), 15000);
+  out.push([three[0]!.snaps.at(-1)!.pl.every((p) => p.a > 1), '세 명의 조작이 각자 자기 요리사에게 감']);
+  await c[0]!.until(() => c[0]!.result, 90000);
+  const r = c[0]!.result;
+  out.push([!!r && r.badges.length === 3 && r.score > 0, `3인 라운드 종료: 점수 ${r?.score}, 별 ${r?.stars}, 배지 ${r?.badges.length}개`]);
+  await Promise.all(three.map((v) => v.until(() => v.profile?.rounds === 1)));
+  out.push([three.every((v) => v.profile?.rounds === 1 && v.profile.stages[0]?.score === r?.score), '세 명 모두 프로필에 저장']);
+  const back = new Client(code, names[1]!, ses[1]!); back.play = true;
+  await back.until(() => back.you === 3);
+  c[0]!.snaps = []; c[0]!.send({ t: 'retry' });
+  await back.until(() => back.room?.phase === 'playing');
+  out.push([c[0]!.snaps.at(-1)?.pl.length === 4, '결과 화면에서 들어온 사람까지 넷이서 다음 판']);
+  const n = c[0]!.events.serve ?? 0;
+  out.push([await c[0]!.until(() => (c[0]!.events.serve ?? 0) > n, 30000), '4인 라운드 서빙']);
+  c[0]!.send({ t: 'pause' });
+  for (const v of [...three, back]) v.send({ t: 'leave' });
+  return out;
+}
+
 async function main() {
   const id = String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), A = `QA가${id}`, B = `QA나${id}`, C = `QA다${id}`;
+  const D = `QA아${id}`, E = `QA자${id}`;
   section('프로필');
   const page = await fetch(BASE);
   check(page.ok && (await page.text()).includes('둘이서'), '정적 페이지 응답');
@@ -101,10 +134,17 @@ async function main() {
   const a = new Client(code, A, sa);
   check(await a.until(() => a.room), '1번 입장');
   let b = new Client(code, B, sb);
-  check(await b.until(() => b.room?.players.every((p) => p?.online)) && await a.until(() => a.room?.players[1]), '2번 입장');
+  check(await b.until(() => b.room?.players.slice(0, 2).every((p) => p?.online)) && await a.until(() => a.room?.players[1]), '2번 입장');
   check([a, b].every((v) => v.room?.players[0]?.name === A && v.room.players[1]?.name === B), '두 사람 닉네임이 서로 보임');
   const third = new Client(code, C, sc);
-  check(await third.until(() => third.err === 'full'), '3번째 입장 거부');
+  check(await third.until(() => third.you === 2), '3번째 입장');
+  const [sd, se] = await Promise.all([D, E].map(async (n) => (await login(n, '1357', true)).body.session!));
+  const fourth = new Client(code, D, sd!);
+  check(await fourth.until(() => fourth.you === 3), '4번째 입장');
+  const fifth = new Client(code, E, se!);
+  check(await fifth.until(() => fifth.err === 'full'), '5번째 입장 거부');
+  third.send({ t: 'leave' }); fourth.send({ t: 'leave' });
+  check(await a.until(() => a.room?.players.filter((p) => p).length === 2), '나간 자리가 비워짐');
   const ghost = new Client('00000', C, sc);
   check(await ghost.until(() => ghost.err === 'no_room'), '잘못된 방 코드 거부');
   const fake = new Client(code, A, 'f'.repeat(64));
@@ -112,6 +152,7 @@ async function main() {
   check((await fetch(`${BASE}/api/rooms/abc/ws`)).status === 404, '형식이 틀린 방 주소 404');
   check((await fetch(`${BASE}/api/login`, { method: 'POST', headers: { Origin: 'https://evil.example' }, body: '{}' })).status === 403, '다른 출처의 요청 거부');
 
+  const crew = crewRoom(id).catch((e): [boolean, string][] => [[false, `3~4인 방 오류: ${e}`]]);
   section('라운드');
   a.send({ t: 'ready', v: true }); await sleep(100);
   check(a.room?.phase === 'lobby', '한 명만 준비하면 시작하지 않음');
@@ -130,7 +171,7 @@ async function main() {
   b.ws.close();
   check(await a.until(() => a.room?.phase === 'paused'), '상대 이탈 → 일시정지');
   const intruder = new Client(code, C, sc);
-  check(await intruder.until(() => intruder.err === 'full'), '라운드 중 끊긴 자리는 남이 가로챌 수 없음');
+  check(await intruder.until(() => intruder.err === 'busy'), '라운드 중 끊긴 자리는 남이 가로챌 수 없음');
   await sleep(1000);
   const b2 = new Client(code, B, sb); b2.play = true;
   check(await b2.until(() => b2.you === 1 && b2.room?.phase === 'countdown'), '재접속 → 같은 자리 복귀');
@@ -148,6 +189,9 @@ async function main() {
   check(pa.served === r.stats[0]!.serve && pb.served === r.stats[1]!.serve && pa.served + pb.served === r.served, `총 서빙 수 저장 (${pa.served} + ${pb.served})`);
   check(pa.unlocked === (r.stars > 0 ? 1 : 0), `스테이지 해금 저장 (별 ${r.stars}개 → ${pa.unlocked + 1}단계까지)`);
   a.send({ t: 'leave' }); b.send({ t: 'leave' }); await sleep(200);
+
+  section('3~4인 방');
+  for (const [ok, name] of await crew) check(ok, name);
 
   if (server) {
     section('서버 재시작');

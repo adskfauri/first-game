@@ -1,6 +1,6 @@
 import './compat.ts';
 import { RECIPES, STAGES, guide, type Recipe } from '../shared/data.ts';
-import { HOLD_ACTS, orderProgress, targets, type Act, type GameEvent, type Result } from '../shared/game.ts';
+import { CREW, HOLD_ACTS, orderProgress, targets, type Act, type GameEvent, type Result } from '../shared/game.ts';
 import { NICK_MAX, NICK_MIN, cleanNick, type LoginResult, type Profile } from '../shared/profile.ts';
 import type { ClientMsg, RoomInfo, ServerMsg } from '../shared/protocol.ts';
 import { applyMute, buzz, hurryMusic, sfx, startMusic, stopMusic, unlock } from './audio.ts';
@@ -213,9 +213,11 @@ function onRoom(r: RoomInfo) {
   room = r;
   renderer.names = solo ? [] : r.players.map((p) => p?.name ?? '');
   if (prev && !solo) {
-    const o = 1 - me;
-    if (!prev.players[o]?.online && r.players[o]?.online) { sfx('join'); buzz(30); toast(`${r.players[o]!.name} 님이 들어왔어요!`); }
-    else if (prev.players[o]?.online && !r.players[o]?.online && r.phase !== 'paused') toast('상대가 자리를 비웠어요');
+    // 시작할 때 자리 번호가 당겨질 수 있어 이름으로 비교한다
+    const on = (v: RoomInfo) => v.players.flatMap((p) => (p?.online && p.name !== auth?.name ? [p.name] : []));
+    const was = on(prev), now = on(r), come = now.find((n) => !was.includes(n)), gone = was.find((n) => !now.includes(n));
+    if (come) { sfx('join'); buzz(30); toast(`${come} 님이 들어왔어요!`); }
+    else if (gone && r.phase !== 'paused') toast(`${gone} 님이 자리를 비웠어요`);
   }
   const newRound = prev?.round !== r.round;
   if (newRound) { view = null; result = null; }
@@ -339,15 +341,19 @@ function renderLobby() {
   const r = room!;
   $('codeCard').hidden = solo;
   $('roomCode').textContent = code;
+  const seated = r.players.filter((p) => p).length, crew = solo ? 1 : Math.max(2, seated);
+  $('slots').classList.toggle('one', solo);
   $('slots').replaceChildren(...r.players.map((p, i) => {
     const e = h('div', `slot${p ? '' : ' empty'}${p?.ready ? ' ready' : ''}`);
     const dot = h('i'); dot.style.background = LOOK[i]!.main;
-    e.append(dot, h('span', 'nm', p ? p.name + (i === me && !solo ? ' (나)' : '') : '상대를 기다리는 중…'));
-    if (p) e.append(h('span', 'st', !p.online ? '자리 비움' : p.ready ? '준비 완료' : solo ? '연습 모드' : '준비 중'));
+    e.append(dot, h('span', 'nm', p?.name ?? '빈자리'));
+    if (p && !p.online) { // 돌아오지 않는 사람은 뺄 수 있다. 다시 들어오면 빈자리에 앉는다
+      e.append(h('span', 'st out', '자리 비움 ✕')); e.onclick = () => send({ t: 'kick', i });
+    } else if (p) e.append(h('span', 'st', solo ? '연습 모드' : `${i === me ? '나 · ' : ''}${p.ready ? '준비 완료' : '준비 중'}`));
     return e;
   }));
   const mine = r.players[me], b = $('ready');
-  b.textContent = solo ? '요리 시작!' : mine?.ready ? (r.players[1 - me]?.online ? '상대 준비 기다리는 중' : '상대가 들어오면 시작') : '준비 완료!';
+  b.textContent = solo ? '요리 시작!' : mine?.ready ? (seated > 1 ? `${r.players.filter((p) => p && !p.ready).length}명 기다리는 중` : '한 명 더 오면 시작') : seated > 2 ? `준비 완료! (${seated}인)` : '준비 완료!';
   b.classList.toggle('wait', !!mine?.ready);
   const best = solo ? soloOf(auth!.name).best : profile?.stages ?? {};
   $('stages').replaceChildren(...STAGES.map((s, i) => {
@@ -364,7 +370,7 @@ function renderLobby() {
     if (a.left < b.left || a.right > b.right) list.scrollLeft += a.left - b.left - 4;
   }
   const b0 = best[r.stage];
-  $('stageTip').textContent = `${STAGES[r.stage]!.tip}${b0?.score ? `  · 최고 ${b0.score}점` : ''}`;
+  $('stageTip').textContent = `${crew > 2 ? `[${crew}인 난이도: 주문 ${(1 / CREW[crew - 1]!.every).toFixed(1)}배] ` : ''}${STAGES[r.stage]!.tip}${b0?.score ? `  · 최고 ${b0.score}점` : ''}`;
   if ($('menu').dataset.s !== String(r.stage)) { $('menu').dataset.s = String(r.stage); $('menu').replaceChildren(...menuFor(r.stage)); }
 }
 $('ready').onclick = () => { goFullscreen(); send({ t: 'ready', v: !room?.players[me]?.ready }); };
@@ -381,8 +387,9 @@ $('share').onclick = async () => {
 function renderPause(r: RoomInfo) {
   const off = r.players.findIndex((p) => p && !p.online), gone = off >= 0;
   const who = r.players[+r.reason.slice(-1)]?.name ?? '';
-  $('pauseTitle').textContent = gone ? '상대 연결이 끊겼어요' : '잠깐 쉬는 중';
-  $('pauseText').textContent = gone ? `${r.players[off]!.name} 님이 돌아오면 이어서 할 수 있어요. (방 코드 ${code})` : solo ? STAGES[r.stage]!.tip : r.reason.startsWith('player') ? `${who} 님이 멈췄어요. 준비되면 누구든 계속할 수 있어요.` : '준비되면 계속하기를 눌러 주세요.';
+  $('pauseTitle').textContent = gone ? '연결이 끊겼어요' : '잠깐 쉬는 중';
+  $('pauseText').textContent = gone ? `${r.players.flatMap((p) => (p && !p.online ? [p.name] : [])).join(', ')} 님이 돌아오면 이어서 할 수 있어요. (방 코드 ${code})` : solo ? STAGES[r.stage]!.tip : r.reason.startsWith('player') ? `${who} 님이 멈췄어요. 준비되면 누구든 계속할 수 있어요.` : '준비되면 계속하기를 눌러 주세요.';
+  $('alone').textContent = r.players.filter((p) => p?.online).length > 1 ? '남은 사람끼리 계속하기' : '혼자 계속하기';
   $('resume').hidden = gone; $('alone').hidden = !gone; $('pauseRetry').hidden = gone;
   $('pauseMenu').replaceChildren(...(gone ? [] : menuFor(r.stage)));
 }
@@ -400,7 +407,7 @@ document.addEventListener('visibilitychange', () => {
 const PRAISE = ['괜찮아요, 몸 풀기였어요!', '합이 맞기 시작했어요!', '손발이 척척!', '환상의 호흡이에요!'];
 let resTimers: number[] = [];
 function showResult(r: Result) {
-  // 둘이 한 판은 서버가 각자 프로필에 저장하고, 연습 기록만 기기에 남긴다
+  // 함께 한 판은 서버가 각자 프로필에 저장하고, 연습 기록만 기기에 남긴다
   const best = r.score > ((solo ? soloOf(auth!.name).best : profile?.stages ?? {})[r.stage]?.score ?? 0);
   if (solo) recordSolo(auth!.name, r.stage, r.score, r.stars, r.unlocked);
   resTimers.forEach(clearTimeout); resTimers = [];
@@ -410,8 +417,9 @@ function showResult(r: Result) {
   const stars = r.targets.map((t) => h('div', '', '★', h('small', '', `${t}점`)));
   $('resStars').replaceChildren(...stars);
   $('resStats').replaceChildren(...[`서빙 ${r.served}접시`, `팁 ${r.tips}점`, `최고 콤보 x${r.bestCombo}`].map((t) => h('span', '', t)));
+  $('badges').classList.toggle('many', r.badges.length > 2);
   $('badges').replaceChildren(...r.badges.map((b, i) => {
-    const e = h('div', 'badge', '', h('span', 'em', b.emoji), h('div', '', '', h('small', '', `${room?.players[i]?.name ?? '나'} 님의 배지`), h('b', '', b.title), h('p', '', b.line)));
+    const e = h('div', 'badge', '', h('span', 'em', b.emoji), h('div', '', '', h('small', '', `${room?.players[i]?.name ?? '나'} 님${r.badges.length > 2 ? '' : '의 배지'}`), h('b', '', b.title), h('p', '', b.line)));
     e.style.borderColor = LOOK[i]!.main; return e;
   }));
   const hasNext = r.stage + 1 < STAGES.length;
@@ -479,7 +487,7 @@ function hud(v: GameView) {
   const sc = String(v.score);
   if ($('score').textContent !== sc || !$('stars').firstChild) {
     $('score').textContent = sc;
-    $('stars').replaceChildren(starText(targets(v.stage, solo).filter((x) => v.score >= x).length));
+    $('stars').replaceChildren(starText(targets(v.stage, Math.max(1, v.players.length)).filter((x) => v.score >= x).length));
   }
   const tg = v.target, act = v.phase === 'playing' && tg?.act ? tg.act : null, lb = act ? ACT_LABEL[act] : '…';
   const al = $('actLabel');

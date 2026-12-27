@@ -7,6 +7,8 @@ import type { ViewPlayer } from './view.ts';
 export const LOOK = [
   { main: '#2f94ea', dark: '#1a64ab', light: '#cfeaff', hair: '#3a2b28' },
   { main: '#ff6f96', dark: '#c93b62', light: '#ffdfe8', hair: '#7c4428' },
+  { main: '#3fb765', dark: '#237a40', light: '#d6f5de', hair: '#5a3a22' },
+  { main: '#f79a1e', dark: '#a85f08', light: '#ffecc9', hair: '#2f2a3c' },
 ];
 const SKIN = '#ffd9b5';
 
@@ -26,7 +28,7 @@ function head(g: Geo, i: number) {
   g.ball(SKIN, -28, 21, 0, 5, 6, 4); g.ball(SKIN, 28, 21, 0, 5, 6, 4);
   // 머리카락: 뒤통수를 감싸고 앞머리를 내린다
   g.ball(c.hair, 0, 27, -4.5, 29.6, 26, 26, { g: 0.35 });
-  if (i) {
+  if (i % 2) {
     for (const s of [-1, 1]) { g.ball(c.hair, s * 32, 20, -7, 10, 12, 10, { g: 0.35 }); g.ball(c.hair, s * 34.5, 7, -7, 7, 9, 7, { g: 0.35 }); g.ring(c.main, s * 32.5, 13, -7, 5.6, 2.6, { g: 0.4 }); }
     g.ball(c.hair, -13, 41, 17, 14, 7, 8, { r: [0.6, 0, 0.35], g: 0.35 }); g.ball(c.hair, 11, 42, 17, 15, 6.5, 8, { r: [0.6, 0, -0.4], g: 0.35 });
   } else {
@@ -42,7 +44,7 @@ function hat(g: Geo, i: number) {
   g.cyl(c.main, 0, 4, 0, 20.5, 21, 8, { g: 0.3 }); g.cyl('#fff', 0, 11, 0, 21, 19.5, 8);
   for (let k = 0; k < 6; k++) { const a = k * 1.047; g.ball('#ffffff', Math.cos(a) * 14.5, 20, Math.sin(a) * 14.5, 13, 10.5, 13); }
   g.ball('#ffffff', 0, 25, 0, 17, 10.5, 17);
-  if (i) { g.ball('#fff', -2.6, 5, 21, 3.4, 3.2, 1.5); g.ball('#fff', 2.6, 5, 21, 3.4, 3.2, 1.5); g.ball('#fff', 0, 2.6, 21, 3.2, 3, 1.5); }
+  if (i % 2) { g.ball('#fff', -2.6, 5, 21, 3.4, 3.2, 1.5); g.ball('#fff', 2.6, 5, 21, 3.4, 3.2, 1.5); g.ball('#fff', 0, 2.6, 21, 3.2, 3, 1.5); }
   else { g.box('#fff', 0, 4, 20.8, 5.6, 5.6, 1.6, 0.5, { r: [0, 0, 0.785] }); g.box('#fff', 0, 4, 20.8, 5.6, 5.6, 1.6, 0.5); }
 }
 function eyes(g: Geo) { for (const s of [-1, 1]) { g.ball('#2b1a17', s * 9.6, 0, 0, 4, 5.8, 2.6, { r: [0, s * 0.35, 0], g: 0.8 }); g.ball('#fff', s * 9.6 + 1.4, 2.2, 2, 1.5, 1.7, 1, { glow: 1.3 }); } }
