@@ -1,5 +1,5 @@
 // 기기에 남기는 값: 닉네임, 설정, 혼자 연습 기록(닉네임별), 마지막 방. PIN은 저장하지 않는다.
-import type { StageBest } from '../shared/profile.ts';
+import { unlockedOf, type StageBest } from '../shared/profile.ts';
 
 export interface Solo { unlocked: number; best: Record<string, StageBest> }
 interface Data { name: string; mute: boolean; vib: boolean; solo: Record<string, Solo>; room: { code: string; name: string; at: number } | null }
@@ -12,7 +12,10 @@ function load(): Data {
 export const store: Data = load();
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* 사생활 보호 모드 */ } }
 
-export const soloOf = (name: string): Solo => store.solo[name] ?? { unlocked: 0, best: {} };
+export const soloOf = (name: string): Solo => {
+  const s = store.solo[name] ?? { unlocked: 0, best: {} };
+  return { ...s, unlocked: unlockedOf(s.unlocked, s.best) };
+};
 export function recordSolo(name: string, stage: number, score: number, stars: number, unlocked: number) {
   const s = soloOf(name), old = s.best[stage];
   s.best[stage] = { score: Math.max(score, old?.score ?? 0), stars: Math.max(stars, old?.stars ?? 0) };

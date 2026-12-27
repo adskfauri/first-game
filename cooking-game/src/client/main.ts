@@ -105,6 +105,7 @@ function layout() {
   landscape = w >= h;
   app.classList.toggle('port', !landscape);
   app.classList.toggle('short', h < 480);
+  app.classList.toggle('tiny', landscape && h < 345); // 주소창이 남아 있는 가로 화면
   app.classList.toggle('narrow', landscape && w < 740);
   input.toLocal = useRot ? (x, y) => [y, innerWidth - x] : (x, y) => [x, y];
   over('rotate', screen === 'game' && !landscape);
@@ -128,7 +129,16 @@ addEventListener('resize', askLayout);
 window.visualViewport?.addEventListener('resize', askLayout);
 addEventListener('pageshow', askLayout);
 addEventListener('orientationchange', () => { askLayout(); setTimeout(askLayout, 250); setTimeout(askLayout, 700); }); // iOS는 회전 뒤 크기가 늦게 확정된다
+// 가로 화면에서 방에 들어갈 때부터 주소창을 숨겨 로비도 넓게 쓴다. 세로일 때는 준비 버튼에서 전환한다
+for (const id of ['create', 'join', 'solo', 'rejoin']) $(id).addEventListener('click', () => { if (landscape) goFullscreen(); });
 $('forceRotate').onclick = () => { rotated = true; layout(); };
+// 아이폰 Safari는 웹페이지 전체 화면을 지원하지 않는다. 홈 화면에 추가해서 열어야 주소창이 사라진다.
+const isIos = /iPhone|iPod|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isApp = (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches;
+$('installBtn').hidden = !isIos || isApp || !!document.documentElement.requestFullscreen;
+$('installSafari').hidden = !/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+$('installBtn').onclick = () => over('install', true);
+$('installOk').onclick = () => over('install', false);
 function goFullscreen() {
   const d = document.documentElement;
   if (!matchMedia('(pointer:coarse)').matches || document.fullscreenElement || !d.requestFullscreen) return;
@@ -343,9 +353,16 @@ function renderLobby() {
   $('stages').replaceChildren(...STAGES.map((s, i) => {
     const lock = i > r.unlocked;
     const e = h('button', `stage${i === r.stage ? ' sel' : ''}${lock ? ' lock' : ''}`, '', h('span', 'em', lock ? '🔒' : s.emoji), h('span', 'nm', s.name), starText(best[i]?.stars ?? 0));
+    const page = Math.floor(i / 6); e.style.gridArea = `${1 + Math.floor((i % 6) / 3)} / ${1 + page * 3 + (i % 3)}`; // 6개씩 한 화면, 옆으로 넘긴다
     e.onclick = () => (lock ? toast('앞 스테이지에서 별 1개를 받으면 열려요') : send({ t: 'stage', i }));
     return e;
   }));
+  const list = $('stages');
+  if (list.dataset.s !== String(r.stage) && list.clientWidth) {
+    list.dataset.s = String(r.stage);
+    const e = list.children[r.stage] as HTMLElement, a = e.getBoundingClientRect(), b = list.getBoundingClientRect();
+    if (a.left < b.left || a.right > b.right) list.scrollLeft += a.left - b.left - 4;
+  }
   const b0 = best[r.stage];
   $('stageTip').textContent = `${STAGES[r.stage]!.tip}${b0?.score ? `  · 최고 ${b0.score}점` : ''}`;
   if ($('menu').dataset.s !== String(r.stage)) { $('menu').dataset.s = String(r.stage); $('menu').replaceChildren(...menuFor(r.stage)); }
@@ -525,8 +542,9 @@ function frame(now: number) {
     reviveRenderer(dt);
     renderer.draw(view, dt);
     hud(view);
-    if (view.phase === 'playing') ended = false;
-    if (room?.phase === 'result' && !ended) { ended = true; sfx('finish'); $('count').hidden = true; }
+    // 결과 화면에서는 스냅샷이 멈춰 view.phase가 playing으로 남으므로 방 상태로만 판단한다(종료음이 프레임마다 울리던 문제)
+    if (room?.phase !== 'result') ended = false;
+    else if (!ended) { ended = true; sfx('finish'); $('count').hidden = true; }
   }
   requestAnimationFrame(frame);
 }

@@ -5,12 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>둘이서 한 주방</title>
 <meta name="description" content="폰 두 대로 함께하는 부부 협동 요리 게임">
+<meta name="color-scheme" content="only light">
 <meta name="theme-color" content="#ff8a5c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="한 주방">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/jua.css">
 <link rel="stylesheet" href="%CSS%">
@@ -55,7 +58,7 @@
         <p id="homeErr" class="err" role="alert"></p>
       </div>
     </div>
-    <div class="corner"><button class="icon-btn" data-toggle="mute"></button><button class="icon-btn" data-toggle="vib"></button></div>
+    <div class="corner"><button id="installBtn" class="icon-btn wide" hidden>전체 화면</button><button class="icon-btn" data-toggle="mute"></button><button class="icon-btn" data-toggle="vib"></button></div>
   </section>
 
   <section id="lobby" class="screen">
@@ -117,6 +120,21 @@
         <button id="pauseLobby" class="btn ghost">그만하고 로비로</button>
       </div>
       <div class="row slim"><button class="icon-btn" data-toggle="mute"></button><button class="icon-btn" data-toggle="vib"></button></div>
+    </div>
+  </section>
+
+  <section id="install" class="overlay">
+    <div class="card dialog">
+      <h2>주소창 없이 크게 하기</h2>
+      <p id="installWhy">아이폰은 홈 화면에 추가해서 열면 주소창과 북마크가 사라져요.</p>
+      <ol class="steps">
+        <li id="installSafari" hidden>이 화면을 <b>Safari</b>로 열어요 (앱 안의 브라우저에서는 안 돼요)</li>
+        <li><b>공유</b> 버튼 <span class="share-ic" aria-hidden="true"></span> 을 눌러요 (안 보이면 <b>⋯</b> 안에 있어요)</li>
+        <li><b>홈 화면에 추가</b>를 고르고 <b>추가</b>를 눌러요</li>
+        <li>홈 화면의 <b>한 주방</b> 아이콘으로 들어와요</li>
+      </ol>
+      <p class="hint">처음 한 번은 닉네임과 PIN을 다시 넣어야 해요. 둘이서 한 기록은 그대로예요.</p>
+      <button id="installOk" class="btn primary">알겠어요</button>
     </div>
   </section>
 

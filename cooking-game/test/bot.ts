@@ -2,8 +2,8 @@
 import { CHOP, COLS, COOKS, RECIPES, ROWS, stageMap } from '../src/shared/data.ts';
 import { CS, HOLD_ACTS, actionFor, findTarget, isTool, type GameState, type Item } from '../src/shared/game.ts';
 
-export interface BotMem { order: number; plate: number; pulse: number; stuck: number }
-export const newMem = (): BotMem => ({ order: -1, plate: -1, pulse: 0, stuck: 0 });
+export interface BotMem { order: number; plate: number; pulse: number; stuck: number; pot: number }
+export const newMem = (): BotMem => ({ order: -1, plate: -1, pulse: 0, stuck: 0, pot: -1 });
 export interface BotOut { x: number; y: number; act: boolean; dash: boolean }
 
 const RAW: Record<string, string> = Object.fromEntries(Object.entries(CHOP).map(([a, b]) => [b, a]));
@@ -69,6 +69,7 @@ export function bot(g: GameState, pi: number, mem: BotMem, others: BotMem[] = []
       }
       const need = missing.flatMap((c) => COOKS.find((k) => k.out === c)?.in ?? []);
       if (need.includes(h.id)) {
+        if (mem.pot >= 0 && actionFor(g, h, st[mem.pot]!) === 'cookAdd') return mem.pot;
         const c = near((i) => isTool(st[i]!.t) && st[i]!.c.length > 0 && actionFor(g, h, st[i]!) === 'cookAdd');
         if (c >= 0) return c;
         const e = near((i) => isTool(st[i]!.t) && actionFor(g, h, st[i]!) === 'cookAdd');
@@ -119,9 +120,12 @@ export function bot(g: GameState, pi: number, mem: BotMem, others: BotMem[] = []
     const k = COOKS.find((c) => c.out === comp)!;
     const mine = near((i) => out(i) === comp);
     if (mine >= 0) return st[mine]!.cs === CS.COOK ? -1 : mine;
-    const partial = near((i) => st[i]!.t === k.tool && st[i]!.c.length > 0 && st[i]!.cs === CS.IDLE && st[i]!.c.every((v) => k.in.includes(v)));
+    const fits = (i: number) => (st[i]!.t === k.tool && st[i]!.cs === CS.IDLE && st[i]!.c.every((v) => k.in.includes(v)) ? st[i]!.c.length : 0);
+    const most = Math.max(...st.map((_, i) => fits(i))); // 두 냄비 사이에서 왔다 갔다 하지 않게 가장 많이 찬 것부터
+    const partial = mem.pot >= 0 && fits(mem.pot) > 0 ? mem.pot : near((i) => most > 0 && fits(i) === most);
+    mem.pot = partial;
     if (partial < 0 && near((i) => st[i]!.t === k.tool && !st[i]!.c.length) < 0) {
-      const done = near((i) => st[i]!.t === k.tool && st[i]!.cs !== CS.COOK);
+      const done = near((i) => st[i]!.t === k.tool && st[i]!.cs !== CS.COOK && st[i]!.cs !== CS.IDLE);
       return done;
     }
     const got = partial >= 0 ? st[partial]!.c : [];
