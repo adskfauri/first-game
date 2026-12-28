@@ -9,6 +9,7 @@ export type ClientMsg =
   | { t: 'join'; name: string; session: string }
   | { t: 'stage'; i: number }
   | { t: 'ready'; v: boolean }
+  | { t: 'kick'; i: number }
   | { t: 'in'; s: number; x: number; y: number; a: boolean; d: boolean }
   | { t: 'ping'; k: number }
   | { t: 'pause' } | { t: 'resume' } | { t: 'alone' }
@@ -50,6 +51,7 @@ export function parseClient(raw: unknown): ClientMsg | null {
     }
     case 'stage': return Number.isInteger(m.i) && STAGES[m.i as number] ? { t: 'stage', i: m.i as number } : null;
     case 'ready': return typeof m.v === 'boolean' ? { t: 'ready', v: m.v } : null;
+    case 'kick': return Number.isInteger(m.i) && (m.i as number) >= 0 && (m.i as number) < 4 ? { t: 'kick', i: m.i as number } : null;
     case 'in':
       if (!num(m.x) || !num(m.y) || Math.abs(m.x) > 1.01 || Math.abs(m.y) > 1.01) return null;
       if (!Number.isSafeInteger(m.s) || (m.s as number) < 0) return null;

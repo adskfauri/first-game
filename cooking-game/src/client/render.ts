@@ -9,6 +9,8 @@ const LIFT = 0.2; // 가구 높이(타일 단위)
 export const PCOL = [
   { main: '#3b9fe8', dark: '#1f6fae', light: '#d7eefe' },
   { main: '#ff7597', dark: '#c4405f', light: '#ffe1e8' },
+  { main: '#3fb765', dark: '#237a40', light: '#d6f5de' },
+  { main: '#f79a1e', dark: '#a85f08', light: '#ffecc9' },
 ];
 
 interface Particle { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; r: number; kind: 'puff' | 'dot' | 'star' | 'heart' | 'chip' | 'bubble' | 'ring'; col: string; rot: number }
@@ -378,7 +380,7 @@ export class Renderer {
     else { g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(-20, 6); g.lineTo(20, 6); g.stroke(); oval(-5, 7, 5, 3.5, '#fff', 0, 0.4); oval(5, 7, 5, 3.5, '#fff', 0, -0.4); }
     g.fillStyle = col.dark; g.beginPath(); g.roundRect(-14, -16, 28, 7, 3.5); g.fill();
     // 머리
-    const hair = i ? '#7a4632' : '#3e3130';
+    const hair = i % 2 ? '#7a4632' : '#3e3130';
     if (i) { oval(-25 - fx * 4, -26, 8, 10, hair, 2.5); oval(25 - fx * 4, -26, 8, 10, hair, 2.5); }
     oval(0, -33, 28, 24, '#ffe0c2');
     if (back) oval(0, -34, 27.5, 23.5, hair, 0);

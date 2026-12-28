@@ -341,6 +341,15 @@ export function stageMap(stage: number): StageMap {
       tiles.push({ x, y, t: t ?? 'box', box: t ? '' : def.boxes[ch.charCodeAt(0) - 97]! });
     }
   });
+  // 셋째·넷째 자리: 먼저 선 사람들에게서 가장 먼 빈칸
+  const gap = (x: number, y: number) => Math.min(...spawns.map(([a, b]) => Math.hypot(a - x, b - y)));
+  while (spawns.length < 4) {
+    let best: [number, number] = spawns[0]!;
+    for (let y = 1; y < ROWS - 1; y++) for (let x = 2; x < COLS - 2; x++) {
+      if (index[y * COLS + x]! < 0 && gap(x + 0.5, y + 0.5) > gap(...best)) best = [x + 0.5, y + 0.5];
+    }
+    spawns.push(best);
+  }
   const m = { tiles, index, spawns };
   mapCache.set(stage, m);
   return m;

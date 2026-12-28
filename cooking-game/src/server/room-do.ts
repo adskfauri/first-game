@@ -53,6 +53,9 @@ export class RoomDO extends DurableObject<Env> {
     return new RoomCore(init, {
       out: (slot, msg) => this.send(slot, msg),
       seed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
+      moved: (to) => {
+        for (const [ws, c] of this.conns) if (c.slot >= 0) { c.slot = to[c.slot]!; ws.serializeAttachment({ slot: c.slot }); }
+      },
       roundTime: Number(this.env.ROUND_SECONDS) || 0,
     });
   }
@@ -78,8 +81,8 @@ export class RoomDO extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     if (!this.core) {
       this.fail(server, 'no_room', '방을 찾을 수 없어요. 코드를 다시 확인해 주세요.');
-    } else if (this.conns.size >= 6) {
-      this.fail(server, 'full', '이미 두 명이 요리 중인 방이에요.');
+    } else if (this.conns.size >= 10) {
+      this.fail(server, 'full', '방이 꽉 찼어요. (최대 4명)');
     } else {
       this.conns.set(server, { slot: -1, last: Date.now(), winStart: 0, count: 0 });
       server.serializeAttachment({ slot: -1 });
@@ -122,7 +125,8 @@ export class RoomDO extends DurableObject<Env> {
       const slot = core.pickSlot(id);
       if (slot < 0) {
         this.conns.delete(ws);
-        this.fail(ws, 'full', '이미 두 명이 요리 중인 방이에요.');
+        if (core.s.phase === 'lobby' || core.s.phase === 'result') this.fail(ws, 'full', '방이 꽉 찼어요. (최대 4명)');
+        else this.fail(ws, 'busy', '지금 요리 중인 방이에요. 이번 판이 끝난 뒤에 들어와 주세요.');
         return;
       }
       // 같은 사람이 다시 접속했으면 옛 소켓을 정리한다

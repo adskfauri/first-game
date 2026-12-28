@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STAGES } from '../src/shared/data.ts';
 import {
   CHOP_TIME, CS, DIRTY_DELAY, DONE_GRACE, DUO_BONUS, LATE_STAY, MAX_COMBO, RADIUS, RESCUE_TIME, WARN_GRACE, WASH_TIME,
-  actionFor, applyInput, findTarget, makeResult, movePlayer, newGame, newPlayer, newStats, orderProgress, orderReward, pickBadges, starsFor, targets, tick,
+  actionFor, applyInput, findTarget, makeResult, maxOrders, movePlayer, newGame, newPlayer, newStats, orderProgress, orderReward, pickBadges, starsFor, targets, tick,
   type GameState, type StationIndexHint,
 } from './helpers.ts';
 
@@ -193,8 +193,24 @@ describe('주문과 점수', () => {
   });
   it('별 기준과 혼자 모드 완화', () => {
     const [a, b, c] = STAGES[0]!.stars;
-    expect([a - 1, a, b, c].map((s) => starsFor(0, false, s))).toEqual([0, 1, 2, 3]);
-    expect(targets(0, true)[0]).toBeLessThan(a);
+    expect([a - 1, a, b, c].map((s) => starsFor(0, 2, s))).toEqual([0, 1, 2, 3]);
+    expect(targets(0, 1)[0]).toBeLessThan(a);
+  });
+  it('사람이 늘수록 주문이 많고 별 기준이 높다', () => {
+    STAGES.forEach((d, st) => {
+      const [two, three, four] = [2, 3, 4].map((n) => {
+        const g = newGame(st, n, 7);
+        expect(g.players).toHaveLength(n);
+        run(g, 60);
+        expect(g.orders.length).toBeLessThanOrEqual(maxOrders(st, n));
+        return { made: g.orderId, star: targets(st, n)[0]!, plates: newGame(st, n, 7).stations.find((s) => s.t === 'rack')!.n };
+      });
+      expect(targets(st, 2)).toEqual(d.stars);
+      expect(three!.made).toBeGreaterThanOrEqual(two!.made);
+      expect(four!.made).toBeGreaterThan(two!.made);
+      expect(two!.star).toBeLessThan(three!.star); expect(three!.star).toBeLessThan(four!.star);
+      expect([three!.plates, four!.plates]).toEqual([d.plates + 1, d.plates + 2]);
+    });
   });
   it('시간이 끝나면 라운드가 끝난다', () => {
     const g = newGame(0, 1, 7);

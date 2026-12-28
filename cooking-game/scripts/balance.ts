@@ -3,7 +3,7 @@ import { STAGES } from '../src/shared/data.ts';
 import { applyInput, newGame, tick, targets } from '../src/shared/game.ts';
 import { bot, newMem } from '../test/bot.ts';
 
-for (let s = 0; s < STAGES.length; s++) for (const n of [1, 2]) {
+for (let s = 0; s < STAGES.length; s++) for (const n of [1, 2, 3, 4]) {
   const scores: number[] = [], served: number[] = [];
   let missed = 0;
   for (let seed = 1; seed <= 12; seed++) {
@@ -17,5 +17,5 @@ for (let s = 0; s < STAGES.length; s++) for (const n of [1, 2]) {
     scores.push(g.score); served.push(g.served); missed += g.missed;
   }
   const avg = (a: number[]) => Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10;
-  console.log(STAGES[s]!.name, `${n}인`, '평균', avg(scores), '최소', Math.min(...scores), '최대', Math.max(...scores), '서빙', avg(served), '놓침', missed, '기준', targets(s, n === 1).join('/'));
+  console.log(STAGES[s]!.name, `${n}인`, '평균', avg(scores), '최소', Math.min(...scores), '최대', Math.max(...scores), '서빙', avg(served), '놓침', missed, '기준', targets(s, n).join('/'));
 }
