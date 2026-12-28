@@ -10,6 +10,7 @@ import { food3d, knifeModel, panModel, potModel } from './foods.ts';
 import { Particles } from './fx.ts';
 import { clay, model } from './geo.ts';
 import { badge as toolBadge, icon } from './icons.ts';
+import { FLASH, Juice, isMine, reactTo, squash } from './juice.ts';
 import { TOP, boxFill, buildKitchen, type Kitchen } from './kitchen.ts';
 import { Quality, TIERS, firstTier } from './quality.ts';
 import type { GameView, ViewPlayer } from './view.ts';
@@ -17,7 +18,7 @@ import type { GameView, ViewPlayer } from './view.ts';
 export const modelKey = (it: Item) => (it.k === 'i' ? it.id : it.k === 'd' ? `dirty:${Math.min(5, it.n)}` : `plate:${it.c.join(',')}`);
 
 /** 스테이션 하나의 움직이는 부분. 내용이 바뀔 때만 모델을 갈아 끼우고 메시는 계속 재사용한다 */
-interface Slot { main: Mesh; sub: Mesh | null; tool: Mesh | null; knife: Mesh | null; item: Item | null | undefined; c: string[] | null; cs: number; n: number; pop: number; base: number }
+interface Slot { main: Mesh; sub: Mesh | null; tool: Mesh | null; knife: Mesh | null; item: Item | null | undefined; c: string[] | null; cs: number; n: number; pop: number; amp: number; flash: number; base: number }
 interface Floater { x: number; y: number; h: number; t: number; text: string; col: string; size: number }
 interface PingMark { x: number; y: number; t: number; k: number; p: number }
 
@@ -30,6 +31,7 @@ export class Renderer3D {
   private scene = new Scene(); private cam = new PerspectiveCamera(16, 1, 4, 120);
   private hemi = new HemisphereLight(); private sun = new DirectionalLight();
   private mat: MeshPhongMaterial = clay(); private burnt: MeshPhongMaterial = clay('#453a3a'); private blobMat: MeshBasicMaterial;
+  private white = new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 }); // 번쩍이는 순간에만 갈아 끼운다
   private kitchen: Kitchen | null = null; private slots: Slot[] = []; private dyn = new Group();
   private chefs: Chef[]; private fx = new Particles();
   private target: Mesh; private glow: Mesh;
@@ -37,7 +39,8 @@ export class Renderer3D {
   private stage = -1; private built = false;
   private W = 0; private H = 0; private T = 50; private rect = { x: 0, y: 0, w: 0, h: 0 }; private fitH = 0;
   private dpr = 1; private uiDpr = 1;
-  private t = 0; private acc = 0; private shake = 0; private intro = 0;
+  private t = 0; private acc = 0; private intro = 0;
+  private juice = new Juice(); private view: GameView | null = null; private work = -1;
   private floats: Floater[] = []; private pings: PingMark[] = [];
   private p3 = new Vector3(); private last = 0;
   quality: Quality;
@@ -55,7 +58,7 @@ export class Renderer3D {
     const b = blob.getContext('2d')!, q = b.createRadialGradient(32, 32, 4, 32, 32, 31); q.addColorStop(0, 'rgba(50,25,20,.6)'); q.addColorStop(0.6, 'rgba(50,25,20,.34)'); q.addColorStop(1, 'rgba(50,25,20,0)'); b.fillStyle = q; b.fillRect(0, 0, 64, 64);
     this.blobMat = new MeshBasicMaterial({ map: new CanvasTexture(blob), transparent: true, depthWrite: false });
     const blobGeo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.chefs = LOOK.map((_, i) => { const c = new Chef(i, this.mat, this.blobMat); c.setBlob(blobGeo); c.root.visible = false; return c; });
+    this.chefs = LOOK.map((_, i) => { const c = new Chef(i, this.mat, this.blobMat, this.white); c.setBlob(blobGeo); c.root.visible = false; return c; });
     // 지금 누르면 반응할 칸 표시
     this.target = new Mesh(model((g) => { for (const s of [-1, 1]) { g.box('#ffb300', s * 47, 0, 0, 7, 5, 101, 2.4, { glow: 1.5, g: 0 }); g.box('#ffb300', 0, 0, s * 47, 101, 5, 7, 2.4, { glow: 1.5, g: 0 }); } }), this.mat);
     this.glow = new Mesh(new PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#ffe680', transparent: true, opacity: 0.35, depthWrite: false }));
@@ -110,7 +113,7 @@ export class Renderer3D {
   }
 
   setStage(stage: number) {
-    this.stage = stage; this.built = false; this.floats = []; this.pings = []; this.fx.clear(); this.intro = 1;
+    this.stage = stage; this.built = false; this.view = null; this.work = -1; this.floats = []; this.pings = []; this.fx.clear(); this.intro = 1;
     if (this.kitchen) { this.scene.remove(this.kitchen.group); this.kitchen.dispose(); }
     const k = this.kitchen = buildKitchen(stage, this.mat), l = k.light;
     this.scene.add(k.group); this.scene.background = new Color(STAGES[stage]!.theme.bg);
@@ -128,7 +131,7 @@ export class Renderer3D {
       if (s.t === 'pot' || s.t === 'pan') { tool = mk(part(s.t)); tool.position.set(x, 0.55, z); }
       if (s.t === 'box') { const f = mk(boxFill(s.box)); f.position.set(x, 0.5, z); }
       if (s.t === 'serve') for (let i = 0; i < 2; i++) { const a = mk(part('arrow')); a.castShadow = false; a.position.set(x, 0.535, z); this.serveArrows.push(a); }
-      return { main, sub, tool, knife, item: undefined, c: null, cs: -1, n: -1, pop: 0, base };
+      return { main, sub, tool, knife, item: undefined, c: null, cs: -1, n: -1, pop: 0, amp: 0, flash: 0, base };
     });
   }
 
@@ -136,60 +139,78 @@ export class Renderer3D {
   event(e: GameEvent) {
     const x = e.x ?? 0, z = e.y ?? 0, h = TOP + 0.18, fx = this.fx;
     const say = (text: string, col: string, size: number, up = 0.75) => this.floats.push({ x, y: z, h: up, t: 0, text, col, size });
+    const v = this.view, calm = this.juice.calm, slot = this.slots.find((o) => Math.abs(o.main.position.x - x) < 0.5 && Math.abs(o.main.position.z - z) < 0.5);
+    const press = (amp: number) => { if (slot) { slot.pop = 1; slot.amp = amp; } }, flash = () => { if (slot && !calm) slot.flash = FLASH; };
+    if (v) { this.juice.hit(e.k, isMine(v, e, this.work)); if (!calm) reactTo(v, e, (i, nx, ny, amp, sway) => this.chefs[i]?.react.kick(nx, ny, amp, sway)); }
     switch (e.k) {
       case 'put': fx.burst(5, x, h - 0.12, z, 'puff', ['#ffffff'], 1, 0.3, 0, 0.09, 0.7); break;
       case 'plate': fx.burst(6, x, h, z, 'spark', ['#fff3a8', '#ffffff'], 1.4, 0.5, 0, 0.14); break;
-      case 'chop': fx.burst(5, x, h, z, 'chip', ['#9fdc6a', '#ffd9a0', '#ff9a86'], 1.9, 0.5, 9, 0.045); break;
-      case 'chopped': case 'rescued': fx.burst(11, x, h, z, 'spark', ['#ffe066', '#ffffff'], 2, 0.6, 0, 0.17); break;
+      case 'plated': // 메뉴 하나가 완성된 접시
+        fx.burst(12, x, h + 0.1, z, 'spark', ['#ffe066', '#ffffff'], 2.1, 0.6, 0, 0.18); fx.burst(5, x, h, z, 'star', ['#ffd43b', '#ff8fab'], 2.2, 0.7, 6, 0.09);
+        if (e.p !== undefined && v?.players[e.p]?.hold?.k === 'p') { if (!calm) this.chefs[e.p]!.flash = FLASH; } else flash();
+        break;
+      case 'bump': fx.burst(5, x, 0.5, z, 'spark', ['#ffe066', '#ffffff', '#ffb84d'], 2.2, 0.35, 0, 0.13); fx.burst(4, x, 0.35, z, 'puff', ['#ffffff'], 1.3, 0.35, 0, 0.1, 0.6); press(0.14); break;
+      case 'chop': press(0.14); fx.burst(5, x, h, z, 'chip', ['#9fdc6a', '#ffd9a0', '#ff9a86'], 1.9, 0.5, 9, 0.045); break;
+      case 'chopped': case 'rescued': flash(); if (e.k === 'chopped') fx.burst(7, x, h, z, 'chip', ['#9fdc6a', '#ffd9a0', '#ff9a86'], 2.4, 0.55, 9, 0.05); fx.burst(11, x, h, z, 'spark', ['#ffe066', '#ffffff'], 2, 0.6, 0, 0.17); break;
       case 'sizzle': fx.burst(8, x, h + 0.1, z, 'puff', ['#ffffff'], 0.8, 0.7, -1, 0.15, 0.65); break;
-      case 'done': fx.burst(16, x, h + 0.15, z, 'spark', ['#ffe066', '#ffb84d', '#ffffff'], 2.1, 0.8, 0, 0.2); say('완성!', '#ff9d1c', 0.36, 1.1); break;
+      case 'done': flash(); fx.burst(16, x, h + 0.15, z, 'spark', ['#ffe066', '#ffb84d', '#ffffff'], 2.1, 0.8, 0, 0.2); say('완성!', '#ff9d1c', 0.36, 1.1); break;
       case 'warn': say('타기 직전!', '#ff5a36', 0.34, 1.1); break;
       case 'burnt': fx.burst(14, x, h + 0.1, z, 'puff', ['#3c373c'], 1.1, 1, -1.4, 0.2, 0.7); say('꾹 눌러 살려요', '#5a4b52', 0.3, 1.1); break;
       case 'splash': case 'scrub': fx.burst(6, x, h, z, 'bubble', ['#d9f3ff', '#ffffff'], 1.2, 0.8, -0.6, 0.09); break;
-      case 'washed': fx.burst(10, x, h + 0.1, z, 'spark', ['#bdefff', '#ffffff'], 1.8, 0.7, 0, 0.19); break;
+      case 'washed': flash(); fx.burst(10, x, h + 0.1, z, 'spark', ['#bdefff', '#ffffff'], 1.8, 0.7, 0, 0.19); break;
       case 'trash': fx.burst(6, x, h + 0.1, z, 'puff', ['#8a8a8a'], 1.1, 0.4, 0, 0.12, 0.6); break;
       case 'serve':
+        if (!calm) fx.add({ x, y: h + 0.15, z, life: 0.16, r: 0.6, kind: 'spark', col: '#ffffff' });
         fx.burst(24, x, h + 0.2, z, 'star', ['#ffd43b', '#ff8fab', '#74d3ff', '#a6e36e'], 3.2, 1.1, 6, 0.12); fx.burst(6, x, h + 0.2, z, 'heart', ['#ff6b8b'], 1.4, 1.2, -0.8, 0.15);
-        say(`+${e.v}`, '#ff8a00', 0.6, 1.1); this.shake = 0.12; if (e.p !== undefined) this.chefs[e.p]!.cheer = 0.7; break;
+        say(`+${e.v}`, '#ff8a00', 0.6, 1.1); if (e.p !== undefined) this.chefs[e.p]!.cheer = 0.7; break;
       case 'combo': say(`콤보 x${e.v}!`, '#e8447a', 0.42, 1.75); break;
-      case 'noorder': say('아직 낼 수 없어요', '#7a5a4a', 0.3, 1); break;
+      case 'noorder': fx.burst(4, x, h, z, 'puff', ['#ffffff'], 1, 0.3, 0, 0.1, 0.6); say('아직 낼 수 없어요', '#7a5a4a', 0.3, 1); break;
       case 'ping': this.pings = this.pings.filter((p) => p.p !== e.p); this.pings.push({ x, y: z, t: 0, k: e.v ?? 0, p: e.p ?? 0 }); break;
       case 'dash': fx.burst(7, x, 0.1, z - 0.4, 'puff', ['#ffffff'], 1.1, 0.4, 0, 0.13, 0.7); break;
     }
   }
 
   // ---- 매 프레임 ----
-  draw(v: GameView, dt: number) {
+  /** real: 실제로 흐른 시간. 위치·방향은 real로, 연출은 멈춤·느린 화면이 반영된 dt로 움직인다 */
+  draw(v: GameView, real: number) {
     if (v.stage !== this.stage) this.setStage(v.stage);
     if (!this.W || this.lost) return;
     if (!this.built) this.build(v);
     const now = performance.now();
     if (v.phase === 'playing' && !document.hidden && this.quality.feed(now - this.last)) this.applyTier();
     this.last = now;
-    this.t += dt; this.shake = Math.max(0, this.shake - dt);
+    this.view = v; this.work = v.players[v.me]?.work ?? -1;
+    const { juice } = this, dt = juice.step(real);
+    this.t += dt;
 
-    v.stations.forEach((s, i) => this.station(v, s, this.slots[i]!, dt));
+    v.stations.forEach((s, i) => {
+      const o = this.slots[i]!;
+      this.station(v, s, o, dt);
+      o.flash = Math.max(0, o.flash - real); o.main.material = o.flash > 0 ? this.white : s.cs === CS.BURNT ? this.burnt : this.mat;
+    });
     this.arrows(v);
     this.chefs.forEach((c, i) => {
       const p = v.players[i]; c.root.visible = !!p; if (!p) return;
       const w = p.work >= 0 ? v.stations[p.work] : null;
-      c.update(p, i === v.me && v.players.length > 0, p.hold ? modelKey(p.hold) : '', w?.t === 'board', this.t, dt);
+      c.update(p, i === v.me && v.players.length > 0, p.hold ? modelKey(p.hold) : '', w?.t === 'board', this.t, real, dt);
     });
     this.emit(v, dt); this.fx.update(dt);
     const tg = v.phase === 'playing' && v.target?.act ? v.stations[v.target.i]! : null;
     this.target.visible = this.glow.visible = !!tg;
     if (tg) { const k = 0.5 + Math.sin(this.t * 7) * 0.5, y = tg.t === 'box' ? 0.63 : 0.52; this.target.position.set(tg.x + 0.5, y, tg.y + 0.5); this.target.scale.setScalar(0.97 + k * 0.05); this.glow.position.set(tg.x + 0.5, y - 0.005, tg.y + 0.5); (this.glow.material as MeshBasicMaterial).opacity = 0.18 + k * 0.2; }
 
-    // 시작할 때 살짝 다가가고, 서빙하면 톡 흔든다
-    if (this.intro > 0 || this.cam.zoom !== 1) { this.intro = Math.max(0, this.intro - dt * 1.1); const k = this.intro; this.cam.zoom = 1 - k * k * k * 0.16; this.cam.updateProjectionMatrix(); }
-    this.scene.position.y = this.shake > 0 ? Math.sin(this.t * 90) * this.shake * 0.25 : 0;
+    // 시작할 때 살짝 다가가고, 세게 부딪히거나 서빙하면 톡 흔든다
+    if (this.intro > 0 || this.cam.zoom !== 1) { this.intro = Math.max(0, this.intro - real * 1.1); const k = this.intro; this.cam.zoom = 1 - k * k * k * 0.16; this.cam.updateProjectionMatrix(); }
+    this.scene.position.set(juice.shakeX, juice.shakeY, 0);
     this.gl.render(this.scene, this.cam);
-    this.overlay(v, dt);
+    this.overlay(v, dt, real);
   }
 
   private station(v: GameView, s: Station, o: Slot, dt: number) {
-    o.pop = Math.max(0, o.pop - dt * 5);
-    const m = o.main, bounce = 1 + Math.sin(o.pop * Math.PI) * 0.2;
+    o.pop = Math.max(0, o.pop - dt * 3.4);
+    // 놓이는 순간 납작해졌다가 튀어 오르며 제 모양으로 돌아온다
+    const m = o.main, pop = () => { o.pop = 1; o.amp = 0.28; };
+    const shape = (k = 1, w = 1, h = 1) => { const q = squash(o.pop, o.amp); m.scale.set(k * w * (1 + q * 0.6), k * h * (1 - q), k * w * (1 + q * 0.6)); };
     if (isTool(s.t)) {
       if (s.c !== o.c || s.cs !== o.cs) {
         const key = s.c.join(), old = o.c?.join();
@@ -198,25 +219,25 @@ export class Renderer3D {
           if (m.visible) {
             const out = s.cs >= CS.COOK ? matchCook(v.stage, s.t, s.c)?.out : undefined;
             m.geometry = food3d(s.t === 'pot' ? `pot:${key}` : s.cs >= CS.DONE && out ? `on:${out}` : `on:${key}`);
-            m.material = s.cs === CS.BURNT ? this.burnt : this.mat; o.pop = 1;
+            pop();
           }
         }
         o.c = s.c; o.cs = s.cs;
       }
       const cook = s.cs === CS.COOK || s.cs === CS.WARN, w = cook ? Math.sin(this.t * (s.cs === CS.WARN ? 34 : 22) + s.x) : 0;
-      if (m.visible) { m.scale.setScalar(bounce); m.position.y = o.base + (cook ? Math.abs(w) * 0.014 : 0); }
+      if (m.visible) { shape(); m.position.y = o.base + (cook ? Math.abs(w) * 0.014 : 0); }
       if (o.tool) { o.tool.rotation.z = w * 0.018; o.tool.position.y = 0.55 + (cook ? Math.abs(w) * 0.008 : 0); }
       return;
     }
     if (s.t === 'rack' || s.t === 'return' || s.t === 'sink') {
-      if (s.n !== o.n) { if (o.n >= 0) o.pop = 1; o.n = s.n; m.visible = s.n > 0; if (s.n) m.geometry = food3d(`${s.t === 'rack' ? 'rack' : 'dirty'}:${Math.min(5, s.n)}`); }
-      if (m.visible) { const k = s.t === 'sink' ? 0.88 : 1; m.scale.setScalar(k * bounce); if (s.t === 'sink') { m.position.y = o.base + Math.sin(this.t * 3 + s.x) * 0.012; m.rotation.y = s.prog * 9; } }
+      if (s.n !== o.n) { if (o.n >= 0) pop(); o.n = s.n; m.visible = s.n > 0; if (s.n) m.geometry = food3d(`${s.t === 'rack' ? 'rack' : 'dirty'}:${Math.min(5, s.n)}`); }
+      if (m.visible) { const k = s.t === 'sink' ? 0.88 : 1; shape(k); if (s.t === 'sink') { m.position.y = o.base + Math.sin(this.t * 3 + s.x) * 0.012; m.rotation.y = s.prog * 9; } }
       return;
     }
     if (s.item !== o.item) {
       const key = s.item ? modelKey(s.item) : '', old = o.item ? modelKey(o.item) : '';
       if (key !== old) {
-        m.visible = !!key; if (key) { m.geometry = food3d(key); o.pop = 1; }
+        m.visible = !!key; if (key) { m.geometry = food3d(key); pop(); }
         if (o.sub) { const cut = s.item?.k === 'i' ? `${s.item.id}_c` : ''; if (CUT.has(cut)) o.sub.geometry = food3d(cut); }
       }
       o.item = s.item;
@@ -226,9 +247,9 @@ export class Renderer3D {
       o.knife!.visible = !busy;
       // 썰수록 원재료가 납작해지고 썬 조각이 커진다
       o.sub!.visible = k > 0.12 && !!s.item;
-      if (m.visible) { const hit = busy ? Math.max(0, Math.sin(this.t * 24)) * 0.1 : 0; m.scale.set(bounce * (1 - k * 0.35) + hit * 0.6, bounce * (1 - k * 0.8) * (1 - hit), bounce * (1 - k * 0.35) + hit * 0.6); }
+      if (m.visible) { const hit = busy ? Math.max(0, Math.sin(this.t * 24)) * 0.1 : 0; shape(1, 1 - k * 0.35 + hit * 0.6, (1 - k * 0.8) * (1 - hit)); }
       if (o.sub!.visible) o.sub!.scale.setScalar(0.45 + k * 0.55);
-    } else if (m.visible) m.scale.setScalar(bounce);
+    } else if (m.visible) shape();
   }
   private arrows(v: GameView) {
     let k = 0;
@@ -267,13 +288,13 @@ export class Renderer3D {
   private at(x: number, h: number, y: number): Vector3 {
     const q = this.p3.set(x, h, y).project(this.cam); q.x = (q.x * 0.5 + 0.5) * this.W; q.y = (0.5 - q.y * 0.5) * this.H; return q;
   }
-  private overlay(v: GameView, dt: number) {
+  private overlay(v: GameView, dt: number, real: number) {
     const { g } = this;
     g.setTransform(this.uiDpr, 0, 0, this.uiDpr, 0, 0); g.clearRect(0, 0, this.W, this.H);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = g.lineCap = 'round';
     for (const s of v.stations) this.status(v, s);
     v.players.forEach((p, i) => { if (p.hold?.k === 'd' && p.hold.n > 1) { const q = this.at(p.x + 0.3, 0.8, p.y); this.count(q.x, q.y, p.hold.n); } if (this.names.length > 1) this.label(p, i); });
-    this.drawPings(dt); this.drawFloats(dt);
+    this.drawPings(real); this.drawFloats(dt);
   }
   private count(x: number, y: number, n: number) {
     const { g, T } = this;

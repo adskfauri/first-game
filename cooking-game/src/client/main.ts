@@ -8,6 +8,7 @@ import { Input } from './input.ts';
 import { LocalTransport, WsTransport, type LinkState, type Transport } from './net.ts';
 import { LOOK } from './chef3d.ts';
 import { disable3dIcons, icon, iconUrl } from './icons.ts';
+import { isPlated } from './juice.ts';
 import { Renderer } from './render.ts';
 import { Renderer3D } from './render3d.ts';
 import { loadSession, recordSolo, save, saveSession, soloOf, store, type Session } from './storage.ts';
@@ -463,11 +464,14 @@ let firstUntil = 0;
 const MINE_ONLY = new Set(['nope', 'noorder']);
 function onEvent(e: GameEvent) {
   if (MINE_ONLY.has(e.k) && e.p !== me) return;
+  if (e.k === 'plate' && view && isPlated(view, e)) e = { ...e, k: 'plated' };
   renderer.event(e);
   if (e.k !== 'clock') sfx(e.k, e.v); else { sfx('clock', e.v); if (e.v === 30) hurryMusic(); }
   switch (e.k) {
     case 'serve': buzz([20, 40, 40]); $('score').parentElement!.classList.remove('bump'); void $('score').offsetWidth; $('score').parentElement!.classList.add('bump'); break;
     case 'chop': case 'scrub': if (e.p === me) buzz(10); break;
+    case 'chopped': case 'noorder': if (e.p === me) buzz(28); break;
+    case 'plated': if (e.p === me) buzz([15, 30, 25]); break;
     case 'warn': buzz([40, 60, 40]); break;
     case 'ping': if (e.p !== me) buzz([30, 50, 30]); if (e.v === 1) { firstUntil = performance.now() + 3000; ordersKey = ''; } break;
   }
@@ -547,6 +551,7 @@ function frame(now: number) {
   if (screen === 'game' && view) {
     if (room?.phase === 'playing') pushInput();
     view.update(dt);
+    for (const e of view.bumps.splice(0)) { renderer.event(e); if (e.p === me || e.v === me) { sfx('bump'); buzz(25); } }
     reviveRenderer(dt);
     renderer.draw(view, dt);
     hud(view);

@@ -1,6 +1,7 @@
 // Canvas 2D 렌더러. 정적인 것(바닥·가구)은 미리 그려 두고, 매 프레임은 움직이는 것만 그린다.
 import { COLS, ROWS, STAGES, matchCook, type Theme } from '../shared/data.ts';
 import { CS, isTool, type GameEvent, type Item, type Station } from '../shared/game.ts';
+import { Juice, Reaction, isMine, reactTo, squash, stationAt } from './juice.ts';
 import type { GameView, ViewPlayer } from './view.ts';
 import { sprite } from './sprites.ts';
 
@@ -30,7 +31,8 @@ export class Renderer {
   private pings: PingMark[] = [];
   private t = 0;
   private acc = 0;
-  private shake = 0;
+  private juice = new Juice(); private view: GameView | null = null; private work = -1;
+  private press = new Map<Station, { pop: number; amp: number }>(); private reacts = PCOL.map(() => new Reaction());
   names: string[] = [];
 
   constructor(cv: HTMLCanvasElement) { this.cv = cv; this.g = cv.getContext('2d', { alpha: false })!; }
@@ -141,11 +143,16 @@ export class Renderer {
         this.add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.4, g, life: life * (0.7 + Math.random() * 0.6), r: r * (0.7 + Math.random() * 0.7), kind, col: cols[i % cols.length]! });
       }
     };
+    const v = this.view, at = v ? stationAt(v, e) : undefined;
+    const press = (amp: number) => { if (at) this.press.set(at, { pop: 1, amp }); };
+    if (v) { this.juice.hit(e.k, isMine(v, e, this.work)); if (!this.juice.calm) reactTo(v, e, (i, nx, ny, amp, sway) => this.reacts[i]?.kick(nx, ny, amp, sway)); }
     switch (e.k) {
-      case 'put': burst(4, 'puff', ['rgba(255,255,255,.8)'], 1, 0.3, 0, 0.08); break;
-      case 'plate': burst(5, 'star', ['#fff3a8', '#ffffff'], 1.4, 0.4, 0, 0.07); break;
-      case 'chop': burst(4, 'chip', ['#9fdc6a', '#ffd9a0', '#ff9a86'], 2.2, 0.4, 9, 0.05); break;
-      case 'chopped': case 'rescued': burst(9, 'star', ['#ffe066', '#fff'], 2.2, 0.5, 0, 0.09); break;
+      case 'bump': burst(6, 'star', ['#ffe066', '#ffffff', '#ffb84d'], 2.4, 0.35, 0, 0.07); press(0.14); break;
+      case 'put': press(0.24); burst(4, 'puff', ['rgba(255,255,255,.8)'], 1, 0.3, 0, 0.08); break;
+      case 'plated': press(0.28); burst(10, 'star', ['#ffe066', '#ffffff', '#ff8fab'], 2.3, 0.6, 3, 0.1); break;
+      case 'plate': press(0.2); burst(5, 'star', ['#fff3a8', '#ffffff'], 1.4, 0.4, 0, 0.07); break;
+      case 'chop': press(0.14); burst(4, 'chip', ['#9fdc6a', '#ffd9a0', '#ff9a86'], 2.2, 0.4, 9, 0.05); break;
+      case 'chopped': case 'rescued': press(0.28); burst(9, 'star', ['#ffe066', '#fff'], 2.2, 0.5, 0, 0.09); break;
       case 'sizzle': burst(6, 'puff', ['rgba(255,255,255,.75)'], 0.9, 0.7, -1.5, 0.13); break;
       case 'done': burst(12, 'star', ['#ffe066', '#ffb84d', '#fff'], 2.4, 0.7, 0, 0.1); this.float(x, y - 0.4, '완성!', '#ff9d1c', 0.36); break;
       case 'warn': this.float(x, y - 0.4, '타기 직전!', '#ff5a36', 0.34); break;
@@ -155,7 +162,7 @@ export class Renderer {
       case 'trash': burst(5, 'puff', ['rgba(120,120,120,.6)'], 1.2, 0.4, 0, 0.1); break;
       case 'serve':
         burst(18, 'star', ['#ffd43b', '#ff8fab', '#74d3ff', '#a6e36e'], 3.6, 0.9, 5, 0.11); burst(5, 'heart', ['#ff6b8b'], 1.6, 1.1, -1, 0.13);
-        this.float(x, y - 0.5, `+${e.v}`, '#ff8a00', 0.6); this.shake = 0.12; break;
+        this.float(x, y - 0.5, `+${e.v}`, '#ff8a00', 0.6); break;
       case 'combo': this.float(x, y - 1.05, `콤보 x${e.v}!`, '#e8447a', 0.42); break;
       case 'noorder': this.float(x, y - 0.5, '아직 낼 수 없어요', '#7a5a4a', 0.3); break;
       case 'nope': break;
@@ -167,16 +174,19 @@ export class Renderer {
   private float(x: number, y: number, text: string, col: string, size: number) { this.floats.push({ x: Math.max(1, Math.min(COLS - 1, x)), y, t: 0, text, col, size }); }
 
   // ---- 매 프레임 ----
-  draw(v: GameView, dt: number) {
+  draw(v: GameView, real: number) {
     if (v.stage !== this.stage) this.setStage(v.stage);
     if (!this.bg) return;
     if (!this.decorated) this.decorate(v);
-    this.t += dt; this.shake = Math.max(0, this.shake - dt);
+    this.view = v; this.work = v.players[v.me]?.work ?? -1;
+    const dt = this.juice.step(real); // 멈춤·느린 화면이 반영된 연출용 시간
+    this.t += dt; this.reacts.forEach((r) => r.step(dt));
+    for (const [s, o] of this.press) if ((o.pop -= dt * 3.4) <= 0) this.press.delete(s);
     const { g, T, ox, oy, dpr } = this;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.bg, 0, 0);
-    const sh = this.shake > 0 ? Math.sin(this.t * 90) * this.shake * 14 : 0;
-    g.setTransform(dpr, 0, 0, dpr, ox * dpr, (oy + sh) * dpr);
+    const sx = this.juice.shakeX * T, sh = this.juice.shakeY * T;
+    g.setTransform(dpr, 0, 0, dpr, (ox + sx) * dpr, (oy + sh) * dpr);
 
     this.emitters(v, dt);
     const tg = v.phase === 'playing' && v.target?.act ? v.stations[v.target.i]! : null;
@@ -191,7 +201,7 @@ export class Renderer {
     while (pi < order.length) this.chef(v, order[pi++]!.i);
     for (const s of v.stations) this.overlay(v, s);
     this.particles(dt);
-    this.drawPings(v, dt);
+    this.drawPings(v, real);
     this.names.length > 1 && v.players.forEach((p, i) => this.label(p, i));
     this.drawFloats(dt);
   }
@@ -211,7 +221,11 @@ export class Renderer {
 
   private station(v: GameView, s: Station) {
     const { g, T } = this, cx = s.x + 0.5, cy = s.y + 0.5 - LIFT;
-    if (s.item) this.img(itemKey(s.item), cx, cy - 0.03, s.t === 'board' ? 0.62 : 0.78);
+    if (s.item) {
+      const o = this.press.get(s), q = o ? squash(o.pop, o.amp) : 0, by = (cy + 0.25) * T;
+      g.save(); g.translate(cx * T, by); g.scale(1 + q * 0.6, 1 - q); g.translate(-cx * T, -by);
+      this.img(itemKey(s.item), cx, cy - 0.03, s.t === 'board' ? 0.62 : 0.78); g.restore();
+    }
     if (s.item?.k === 'd' && s.item.n > 1) this.count(cx + 0.28, cy + 0.2, s.item.n);
     if (isTool(s.t) && s.c.length) {
       const wob = s.cs === CS.COOK ? Math.sin(this.t * 18 + s.x) * 0.012 : 0;
@@ -359,9 +373,11 @@ export class Renderer {
     const work = p.work >= 0;
     const step = Math.sin(p.walk), bob = p.moving ? Math.abs(step) * 5 : Math.sin(this.t * 2.6 + i) * 1.2;
     const { fx, fy } = p, back = fy < -0.55;
-    g.save(); g.translate(p.x * T, p.y * T); g.scale(T / 100, T / 100);
+    const r = this.reacts[i]!;
+    g.save(); g.translate((p.x + r.nx * r.push) * T, (p.y + r.ny * r.push) * T); g.scale(T / 100, T / 100);
     g.fillStyle = 'rgba(40,20,10,.22)'; g.beginPath(); g.ellipse(0, 24, 29, 11, 0, 0, 7); g.fill();
     if (i === v.me) { g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 4; g.beginPath(); g.ellipse(0, 24, 35, 14, 0, 0, 7); g.stroke(); g.strokeStyle = col.main; g.lineWidth = 2.5; g.setLineDash([9, 7]); g.lineDashOffset = -this.t * 20; g.beginPath(); g.ellipse(0, 24, 35, 14, 0, 0, 7); g.stroke(); g.setLineDash([]); }
+    if (r.reel) { g.translate(0, 24); g.rotate((r.nx || 0.6) * r.reel); g.translate(0, -24); }
     if (p.dash) { g.rotate(fx * 0.16); g.scale(1.06, 0.95); }
     const O = '#4b352d';
     const oval = (x: number, y: number, rx: number, ry: number, f: string, lw = 3, rot = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, 7); g.fillStyle = f; g.fill(); if (lw) { g.strokeStyle = O; g.lineWidth = lw; g.stroke(); } };

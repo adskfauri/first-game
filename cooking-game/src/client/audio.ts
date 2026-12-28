@@ -39,14 +39,17 @@ function hiss(t: number, dur: number, vol: number, freq: number, q = 1, type: Bi
   g.gain.setValueAtTime(vol, s); g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
   n.connect(f).connect(g).connect(master); n.start(s, Math.random() * 0.5); n.stop(s + dur + 0.02);
 }
+/** 묵직한 저음 한 겹. 다른 소리 밑에 깔아 무게를 준다 */
+function thud(f: number, vol: number, t = 0) { tone(f, t, 0.13, vol, 'sine', f * 0.4); hiss(t, 0.05, vol * 0.5, 420, 0.7, 'lowpass'); }
 
 const SFX: Record<string, (v: number) => void> = {
   tap: () => tone(520, 0, 0.06, 0.12, 'sine', 700),
   pick: () => tone(420, 0, 0.09, 0.25, 'sine', 760),
-  put: () => { tone(300, 0, 0.09, 0.28, 'sine', 170); hiss(0, 0.04, 0.12, 900); },
+  put: () => { tone(300, 0, 0.09, 0.28, 'sine', 170); hiss(0, 0.04, 0.12, 900); thud(130, 0.16); },
   plate: () => { tone(1180, 0, 0.12, 0.16, 'sine'); tone(1760, 0.04, 0.16, 0.12, 'sine'); },
-  chop: () => { hiss(0, 0.045, 0.5, 2600, 0.8); tone(190, 0, 0.06, 0.3, 'triangle', 110); },
-  chopped: () => { tone(660, 0, 0.08, 0.2); tone(990, 0.07, 0.12, 0.2); },
+  plated: () => { thud(150, 0.3); hiss(0, 0.05, 0.14, 5000); [1047, 1319, 1568].forEach((f, i) => tone(f, 0.02 + i * 0.05, 0.2, 0.15, 'sine')); },
+  chop: () => { hiss(0, 0.045, 0.5, 2600, 0.8); tone(190, 0, 0.06, 0.3, 'triangle', 110); thud(120, 0.22); },
+  chopped: () => { thud(160, 0.42); hiss(0, 0.05, 0.35, 3200, 0.8); tone(660, 0, 0.08, 0.2); tone(990, 0.07, 0.12, 0.2); },
   sizzle: () => hiss(0, 0.7, 0.25, 5200, 0.6, 'highpass'),
   done: () => { tone(880, 0, 0.12, 0.17, 'sine'); tone(1175, 0.11, 0.2, 0.15, 'sine'); },
   warn: () => { for (const t of [0, 0.16, 0.32]) tone(880, t, 0.1, 0.16, 'square'); },
@@ -58,16 +61,17 @@ const SFX: Record<string, (v: number) => void> = {
   washed: () => { tone(1568, 0, 0.12, 0.2, 'sine'); tone(2093, 0.07, 0.2, 0.18, 'sine'); },
   trash: () => { hiss(0, 0.16, 0.3, 500, 0.8); tone(160, 0.02, 0.12, 0.25, 'triangle', 80); },
   dirty: () => { tone(700, 0, 0.05, 0.1, 'sine'); tone(620, 0.06, 0.06, 0.1, 'sine'); },
-  serve: () => { hiss(0, 0.05, 0.2, 5000); [784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.065, 0.24, 0.24)); },
+  serve: () => { thud(150, 0.45); hiss(0, 0.05, 0.2, 5000); [784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.065, 0.24, 0.24)); },
   combo: (v) => [0, 1, 2].forEach((i) => tone(1046 * 2 ** ((v * 2 + i * 4) / 12), 0.28 + i * 0.05, 0.14, 0.16, 'square')),
   order: () => { tone(988, 0, 0.1, 0.16, 'sine'); tone(784, 0.1, 0.2, 0.16, 'sine'); },
   hurry: () => { tone(740, 0, 0.09, 0.12, 'square'); tone(740, 0.14, 0.09, 0.12, 'square'); },
   late: () => tone(392, 0, 0.3, 0.16, 'triangle', 294),
   leave: () => tone(330, 0, 0.35, 0.14, 'triangle', 220),
   nope: () => tone(210, 0, 0.09, 0.12, 'square', 170),
-  noorder: () => { tone(330, 0, 0.12, 0.2, 'square'); tone(262, 0.12, 0.18, 0.2, 'square'); },
+  noorder: () => { thud(130, 0.28); tone(330, 0, 0.12, 0.2, 'square'); tone(262, 0.12, 0.18, 0.2, 'square'); },
   ping: (v) => { const a = v ? [1175, 1175] : [880, 1318]; a.forEach((f, i) => tone(f, i * 0.12, 0.18, 0.3, 'sine')); },
   dash: () => hiss(0, 0.16, 0.2, 700, 0.8, 'bandpass', 2200),
+  bump: () => { thud(170, 0.45); hiss(0, 0.06, 0.25, 1100, 0.8); tone(260, 0, 0.07, 0.14, 'triangle', 120); },
   count: () => tone(659, 0, 0.16, 0.3, 'square'),
   go: () => { tone(784, 0, 0.28, 0.2); tone(1046, 0, 0.28, 0.12, 'sine'); },
   clock: (v) => (v > 5 ? [0, 0.15].forEach((t) => tone(784, t, 0.1, 0.18)) : tone(659, 0, 0.11, 0.2)),

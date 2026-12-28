@@ -2,6 +2,7 @@
 import { Group, Mesh, MeshBasicMaterial, RingGeometry, type Material } from 'three';
 import { food3d, knifeModel } from './foods.ts';
 import { model, type Geo } from './geo.ts';
+import { Reaction, squash } from './juice.ts';
 import type { ViewPlayer } from './view.ts';
 
 export const LOOK = [
@@ -53,11 +54,12 @@ export class Chef {
   root = new Group();
   private tilt = new Group(); private torso: Mesh; private head = new Group(); private eyes: Mesh; private hat: Mesh;
   private hands: Mesh[]; private feet: Mesh[]; private hold: Mesh; private knife: Mesh; private ring: Mesh; private blob: Mesh;
-  private yaw = 0; private pop = 0; private key = ''; private lift = 0; cheer = 0;
-  private i: number;
+  private yaw = 0; private pop = 0; private key = ''; private lift = 0; private lean = 0; cheer = 0;
+  react = new Reaction(); flash = 0; // 밀려남·휘청임, 들고 있는 것이 번쩍이는 남은 시간
+  private i: number; private mat: Material; private white: Material;
 
-  constructor(i: number, mat: Material, blobMat: Material) {
-    this.i = i;
+  constructor(i: number, mat: Material, blobMat: Material, white: Material) {
+    this.i = i; this.mat = mat; this.white = white;
     const mk = (f: (g: Geo) => void, ao = 0) => { const m = new Mesh(model(f, ao), mat); m.castShadow = true; return m; };
     this.torso = mk((g) => body(g, i), 34);
     this.eyes = mk(eyes); this.eyes.castShadow = false; this.eyes.position.set(0, 0.225, 0.252);
@@ -77,35 +79,40 @@ export class Chef {
   }
   setBlob(g: Mesh['geometry']) { this.blob.geometry = g; }
 
-  /** key: 들고 있는 것의 모델 이름(없으면 '') */
-  update(p: ViewPlayer, me: boolean, key: string, chopping: boolean, t: number, dt: number) {
-    const { root, tilt } = this, k = (r: number) => 1 - Math.exp(-r * dt);
-    root.position.set(p.x, 0, p.y);
+  /** key: 들고 있는 것의 모델 이름(없으면 ''). fxDt: 멈춤·느린 화면이 반영된 연출용 시간 */
+  update(p: ViewPlayer, me: boolean, key: string, chopping: boolean, t: number, dt: number, fxDt: number) {
+    const { root, tilt, react } = this, k = (r: number) => 1 - Math.exp(-r * dt);
+    react.step(fxDt);
+    root.position.set(p.x + react.nx * react.push, 0, p.y + react.ny * react.push);
     let d = Math.atan2(p.fx, p.fy) - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * k(18); root.rotation.y = this.yaw;
     this.ring.visible = me; if (me) this.ring.scale.setScalar(1 + Math.sin(t * 5) * 0.04);
     const work = p.work >= 0, step = Math.sin(p.walk), run = p.moving || p.dash;
-    this.cheer = Math.max(0, this.cheer - dt);
+    this.cheer = Math.max(0, this.cheer - fxDt);
     const joy = this.cheer > 0 ? Math.abs(Math.sin(this.cheer * 9)) : 0;
     const bob = run ? Math.abs(step) * 0.075 : Math.sin(t * 2.8 + this.i) * 0.008;
     // 통통 튀며 걷기: 착지할 때 살짝 눌린다
     const sq = run ? 1 - (1 - Math.abs(step)) * 0.07 : 1 + Math.sin(t * 2.8 + this.i) * 0.012;
     tilt.position.y = bob + joy * 0.22; tilt.scale.set(2 - sq, sq, 2 - sq);
-    tilt.rotation.x += ((p.dash ? 0.42 : run ? 0.13 : work ? 0.12 : 0) - tilt.rotation.x) * k(14);
-    tilt.rotation.z = run ? step * 0.07 : 0;
+    this.lean += ((p.dash ? 0.42 : run ? 0.13 : work ? 0.12 : 0) - this.lean) * k(14);
+    // 맞은 방향으로 몸이 넘어갔다 돌아온다(방향을 몸 기준 앞뒤·좌우로 나눈다)
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), reel = react.reel;
+    tilt.rotation.x = this.lean + (react.nx * sin + react.ny * cos) * reel;
+    tilt.rotation.z = (run ? step * 0.07 : 0) - (react.nx * cos - react.ny * sin) * reel;
     this.head.rotation.set(-0.3 + (work ? 0.22 : 0), work ? 0 : Math.sin(t * 0.9 + this.i * 2) * (run ? 0 : 0.09), run ? -step * 0.05 : 0);
     this.hat.rotation.z = -tilt.rotation.z * 0.8;
-    this.eyes.scale.y = (t + this.i * 1.7) % 3.4 < 0.12 || joy > 0 ? 0.15 : work ? 0.55 : 1;
+    this.eyes.scale.y = (t + this.i * 1.7) % 3.4 < 0.12 || joy > 0 || react.dizzy ? 0.15 : work ? 0.55 : 1;
     for (const s of [0, 1]) {
       const a = s ? -step : step, f = this.feet[s]!;
       f.position.set(s ? 0.11 : -0.11, run ? Math.max(0, a) * 0.09 : 0, run ? Math.cos(p.walk + (s ? Math.PI : 0)) * 0.13 : 0.02);
     }
     // 들고 있는 것: 화면 뒤쪽을 볼 때는 머리에 가리지 않게 번쩍 든다
     if (key !== this.key) { this.key = key; this.pop = 1; if (key) this.hold.geometry = food3d(key); this.hold.visible = !!key; }
-    this.pop = Math.max(0, this.pop - dt * 6);
+    this.pop = Math.max(0, this.pop - fxDt * 4);
     this.lift += ((key ? Math.max(0, -Math.cos(this.yaw) - 0.15) : 0) - this.lift) * k(12);
     const hy = 0.4 + this.lift * 0.76, hz = 0.44 - this.lift * 0.3;
-    if (key) { this.hold.position.set(0, hy + (run ? -step * step * 0.03 : 0), hz); this.hold.scale.setScalar(1 + Math.sin(this.pop * Math.PI) * 0.22); this.hold.rotation.y = -this.yaw * (1 - Math.min(1, this.lift)); }
+    if (key) { this.hold.position.set(0, hy + (run ? -step * step * 0.03 : 0), hz); const s = squash(this.pop, 0.24); this.hold.scale.set(1 + s * 0.6, 1 - s, 1 + s * 0.6); this.hold.rotation.y = -this.yaw * (1 - Math.min(1, this.lift)); }
+    this.flash = Math.max(0, this.flash - dt); this.hold.material = this.flash > 0 ? this.white : this.mat;
     const beat = work ? Math.sin(t * 24) : 0;
     for (const s of [0, 1]) {
       const h = this.hands[s]!, sx = s ? 1 : -1;

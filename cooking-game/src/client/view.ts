@@ -1,9 +1,10 @@
 // 서버 스냅샷을 화면용 상태로 바꾼다. 내 캐릭터는 예측, 다른 사람은 100ms 뒤를 보간.
-import { stageMap } from '../shared/data.ts';
-import { findTarget, movePlayer, newStations, tryDash, type Item, type Mover, type Order, type Station, type Target } from '../shared/game.ts';
+import { COLS, ROWS, stageMap } from '../shared/data.ts';
+import { findTarget, movePlayer, newStations, tryDash, type GameEvent, type Item, type Mover, type Order, type Station, type Target } from '../shared/game.ts';
 import type { Phase, Snap } from '../shared/protocol.ts';
 
 const INTERP_MS = 100;
+const BUMP_RUN = 0.5; // 이만큼은 달려온 대시만 부딪힌 것으로 친다(칸)
 export interface ViewPlayer { x: number; y: number; fx: number; fy: number; hold: Item | null; work: number; moving: boolean; dash: boolean; walk: number }
 interface Sample { t: number; x: number; y: number; fx: number; fy: number; m: number; d: number }
 
@@ -19,6 +20,9 @@ export class GameView {
   private offset: number | null = null;
   private hist: { t: number; x: number; y: number }[] = [];
   private sent = new Map<number, number>();
+  /** 대시로 세게 부딪힌 순간들(화면 연출용). 쓰는 쪽에서 비운다 */
+  bumps: GameEvent[] = [];
+  private runs: ({ x: number; y: number; hit: boolean } | null)[] = [];
   lastSnap = performance.now();
   ordersRev = 0;
 
@@ -117,6 +121,19 @@ export class GameView {
       }
       v.walk = v.moving || v.dash ? v.walk + dt * (v.dash ? 22 : 13) : 0;
     });
+    this.players.forEach((_, i) => this.bump(i));
+  }
+  /** 대시 중 바로 앞이 가구나 다른 요리사면 한 번만 알린다. 위치는 바꾸지 않는다 */
+  private bump(i: number) {
+    const v = this.players[i]!;
+    if (!v.dash || this.phase !== 'playing') { this.runs[i] = null; return; }
+    const r = (this.runs[i] ??= { x: v.x, y: v.y, hit: false });
+    if (r.hit || Math.hypot(v.x - r.x, v.y - r.y) < BUMP_RUN) return;
+    const x = v.x + v.fx * 0.4, y = v.y + v.fy * 0.4, tx = Math.floor(x), ty = Math.floor(y);
+    const who = this.players.findIndex((o, k) => k !== i && Math.hypot(o.x - x, o.y - y) < 0.3);
+    if (who < 0 && tx >= 0 && ty >= 0 && tx < COLS && ty < ROWS && this.map.index[ty * COLS + tx]! < 0) return;
+    r.hit = true;
+    this.bumps.push({ k: 'bump', x, y, p: i, ...(who < 0 ? {} : { v: who }) });
   }
   get map() { return stageMap(this.stage); }
 }
