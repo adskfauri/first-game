@@ -9,10 +9,10 @@ void main(){ vec4 w=uModel*vec4(aPos,1.); vW=w.xyz; vL=aPos; vN=mat3(uModel)*aNr
 
 export const VS_SKIN = HEAD + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in float aReg; layout(location=3) in vec4 aBone; layout(location=4) in vec4 aWgt;
-uniform mat4 uVP, uBones[14]; uniform vec3 uColors[6]; uniform float uIndoor;
+uniform mat4 uVP, uBones[14]; uniform vec3 uColors[7]; uniform float uIndoor;
 out vec3 vW, vN, vC, vL; flat out int vMat; out float vIn;
 void main(){ mat4 m=uBones[int(aBone.x)]*aWgt.x+uBones[int(aBone.y)]*aWgt.y+uBones[int(aBone.z)]*aWgt.z+uBones[int(aBone.w)]*aWgt.w;
- vec4 w=m*vec4(aPos,1.); vW=w.xyz; vL=aPos; vN=mat3(m)*aNrm; int r=int(aReg+.5); vC=uColors[r]; vMat=r==0?30:r==4?31:r==3?32:r==2?33:r==5?34:11; vIn=uIndoor; gl_Position=uVP*w; }`;
+ vec4 w=m*vec4(aPos,1.); vW=w.xyz; vL=aPos; vN=mat3(m)*aNrm; int r=int(aReg+.5); vC=uColors[r]; vMat=r==0?30:r==4?31:r==3?32:r==2?33:r==5?34:r==6?35:36; vIn=uIndoor; gl_Position=uVP*w; }`;
 
 export const FS_DEPTH = HEAD + 'void main(){}';
 
@@ -26,7 +26,7 @@ uniform vec3 uEye, uSunDir, uSunCol, uAmb, uAmbIn, uFlashPos, uFlashDir, uPlayer
 uniform float uFlashI, uTime, uFog, uWet, uViewR;
 uniform sampler2D uLA, uLB; uniform vec4 uLM; // 라이트 마스크: 색 / 방향, 중심 xy·배율·세기
 uniform int uKind;          // 0 일반, 1 건물 벽, 2 지붕, 3 인물, 4 모델, 5 핏자국, 6 실내 가구, 7 발밑 그늘
-uniform float uReveal, uFade, uBlood, uHit, uCrack, uStyle;
+uniform vec3 uColors[7]; uniform float uReveal, uFade, uBlood, uHit, uCrack, uStyle;
 uniform vec4 uXray;         // 화면 픽셀 x,y, 반경, 플레이어 깊이
 //                    plain asph grass conc brick plast wood tile shing metal glass fabr emit leaf paint inner sign  -  siding bark line goods
 const int LAY[22]=int[22](0,1,2,3,4,5,6,7,8,9,0,10,0,0,9,11,0,0,12,13,3,0);
@@ -98,17 +98,22 @@ void main(){
       if(vL.z>1.5&&vL.x>.02){ vec2 e1=vL.yz-vec2(.034,1.652),e2=vL.yz-vec2(-.034,1.652); float e=min(length(e1*vec2(1.,1.5)),length(e2*vec2(1.,1.5))); alb*=mix(.3,1.,smoothstep(.008,.034,e)); float bw=min(length((e1-vec2(0.,.024))*vec2(.55,2.4)),length((e2-vec2(0.,.024))*vec2(.55,2.4))); alb*=mix(.35,1.,smoothstep(.009,.018,bw)); alb*=1.-.3*smoothstep(.03,.0,abs(vL.z-1.6))*smoothstep(.02,.045,abs(vL.y)); if(uBlood>.01&&uStyle<8.){ if(e<.0085) emit=vec3(.1,.095,.07); float mo=length((vL.yz-vec2(0.,1.578))*vec2(1.,1.4)); alb=mix(vec3(.07,.008,.006),alb,smoothstep(.016,.06,mo+(n3.g-.5)*.05)); } else { if(e<.007) alb=vec3(.03); alb*=mix(.55,1.,smoothstep(.004,.012,length((vL.yz-vec2(0.,1.58))*vec2(.35,1.)))); alb*=1.-.22*smoothstep(1.6,1.555,vL.z); } } }
     else if(m==31){ float sr=nz(vec2(vL.y*5.+vL.x*3.,vL.z*.7)).r; alb*=.45+sr*1.1; gloss=.5; spec=.06; N=bump(N,sr*.012); }
     else if(m==32){ alb*=.7+n3.r*.5; if(vL.z<.035) alb=vec3(.02); gloss=.4; spec=.04; }
-    else { alb*=(.62+fo*.72)*(.86+wv*.26); gloss=.08; spec=.012; N=bump(N,fo*.05);
+    else { alb*=(.66+fo*.62)*(.84+wv*.3)*mix(1.,.55+dot(tx,vec3(.3)),.5); gloss=.08; spec=.012; N=bump(N,fo*.05);
       bool body=abs(vL.y)<.2&&vL.z>.85; float fr=step(0.,vL.x);
-      if(m==11){ int st=int(uStyle+.5)%8;
-        if(st==0||st==3){ if(body){ alb*=1.-.6*fr*smoothstep(.009,.004,abs(vL.y)); float pk=max(abs(abs(vL.y)-.085)-.045,abs(vL.z-1.04)-.05); alb*=1.-.4*fr*smoothstep(.007,.0,abs(pk)); float p2=max(abs(vL.y-.075)-.035,abs(vL.z-1.29)-.035); if(st==0) alb*=1.-.4*fr*smoothstep(.006,.0,abs(p2)); } }
-        else if(st==1){ vec2 g=abs(fract(vec2(vL.y*1.1+vL.x*.6,vL.z)*9.)-.5); alb*=mix(vec3(1),vec3(.35,.3,.32),smoothstep(.2,.26,g.x)*.75)*mix(vec3(1),vec3(.4,.33,.35),smoothstep(.2,.26,g.y)*.75); alb+=.06*smoothstep(.04,.0,min(g.x,g.y)); }
+      if(m==36){ int st=int(uStyle+.5)%8;
+        if(st==0){ if(body){ // 앞이 열린 겉옷 사이로 받친 옷이 보인다
+            float op=mix(.016,.062,smoothstep(1.,1.46,vL.z)), dy=abs(vL.y); alb=mix(alb,uColors[6]*(.6+fo*.6)*.8,fr*smoothstep(.004,-.004,dy-op)); alb*=1.-.6*fr*smoothstep(.014,.0,abs(dy-op-.006)); }
+          if(uStyle>7.5&&vL.z>1.16&&vL.z<1.52&&abs(vL.y)<.17){ float e=abs(abs(vL.y)-.108); alb=mix(alb,uColors[5]*(.55+wv*.5),smoothstep(.022,.017,e)*step(-.1,vL.x)); alb*=1.-.55*smoothstep(.007,.0,abs(e-.023))*step(-.1,vL.x); } }
+        if(st==0||st==3){ if(body){ if(st==3) alb*=1.-.6*fr*smoothstep(.009,.004,abs(vL.y)); float pk=max(abs(abs(vL.y)-.085)-.045,abs(vL.z-1.04)-.05); alb*=1.-.4*fr*smoothstep(.007,.0,abs(pk)); float p2=max(abs(vL.y-.075)-.035,abs(vL.z-1.29)-.035); if(st==0) alb*=1.-.4*fr*smoothstep(.006,.0,abs(p2)); } }
+        else if(st==1){ vec2 g=abs(fract(vec2(vL.y*1.1+vL.x*.6,vL.z)*9.)-.5); alb*=mix(vec3(1),vec3(.35,.3,.32),smoothstep(.2,.26,g.x)*.75)*mix(vec3(1),vec3(.4,.33,.35),smoothstep(.2,.26,g.y)*.75); alb+=.06*smoothstep(.04,.0,min(g.x,g.y))*alb; }
         else if(st==2){ alb*=mix(vec3(1),vec3(.42,.42,.46),step(.5,fract(vL.z*11.))); }
         else if(body&&fr>.5){ float pr=smoothstep(.09,.08,length((vL.yz-vec2(0.,1.24))*vec2(1.,1.3))+(n3.r-.5)*.03); alb=mix(alb,vec3(.34,.31,.26)*(.6+n3.g*.5),pr*.6*step(.42,n3.b)); }
         if(vL.z>1.44&&body) alb*=.72; }
       else if(m==33){ float kn=smoothstep(.17,.02,abs(vL.z-.52))*step(0.,vL.x)+.5*smoothstep(.14,.0,abs(vL.z-.76))*fr; alb*=1.+kn*.35; alb*=1.-.45*smoothstep(.006,.0,abs(vL.x))*step(.1,abs(vL.y)); if(vL.z>.955) alb=vec3(.045,.035,.026)*(.7+wv*.5); alb=mix(alb,vec3(.13,.105,.075)*(.6+n3.r*.5),smoothstep(.42,.05,vL.z+(n3.g-.5)*.3)*.6); }
-      else { float s=max(smoothstep(.007,.002,abs(fract(vL.z*7.5)-.5)/7.5),smoothstep(.006,.002,abs(abs(vL.y)-.06))); alb*=1.-s*.45; } }
-    ao*=mix(.62,1.,smoothstep(.0,.9,vL.z)); ao*=mix(.72,1.,smoothstep(.0,.05,abs(abs(vL.y)-.165)+step(1.36,vL.z)+step(vL.z,.95))); }
+      else if(m==35) alb*=.86+.22*step(.5,fract(vL.y*34.));
+      else { float s=max(smoothstep(.007,.002,abs(fract(vL.z*7.5)-.5)/7.5),smoothstep(.006,.002,abs(abs(vL.y)-.06))); alb*=1.-s*.45; }
+      if(uBlood>.01&&uStyle<7.5&&m!=34){ float hole=nz(vL.yz*vec2(1.5,.75)+vL.x*.6+uBlood*5.).b*.62+nz(vL.zy*vec2(3.3,5.)+uBlood*3.).g*.38, low=m==33?smoothstep(.62,.12,vL.z)*.13:smoothstep(.24,.42,abs(vL.y))*.12, t=.635-low; alb*=1.-.55*smoothstep(t-.05,t,hole); alb=mix(alb,uColors[0]*(.35+n3.r*.55)*mix(vec3(1.),vec3(.8,.32,.28),step(.52,n2.g)),smoothstep(t,t+.012,hole)); } }
+    ao*=mix(.62,1.,smoothstep(.0,.9,vL.z)); ao*=1.-.4*smoothstep(.06,.0,abs(abs(vL.y)-.185))*smoothstep(1.4,1.3,vL.z)*smoothstep(.92,1.02,vL.z); }
   if(cap){ vec4 G=texture(uAlb,vec3(W.xy/1.3,3.)); alb=vec3(.15,.138,.12)*(G.rgb*G.rgb*1.7)*(.75+nz(W.xy*.6).r*.5); N=N0=vec3(0,0,1); ao=1.; gloss=.05; spec=0.; }
   else if(uKind==1&&vIn<.5&&an.z<.5&&vW.z<.2){ vec4 G=texture(uAlb,vec3((an.x>an.y?vW.yz:vW.xz)/1.3,3.)); alb=vec3(.12,.115,.105)*(G.rgb*G.rgb*1.8)*(vW.z>.18?.4:1.); gloss=.1; spec=.02; } // 기초 콘크리트가 벽과 땅을 잇는다
   // 땅: 흙이 번진 가장자리, 묵은 피, 바퀴 자국, 닿은 그늘
@@ -135,7 +140,7 @@ void main(){
   vec3 pt=vec3(0.); { vec2 lq=(W.xy+N0.xy*.14-uLM.xy)*uLM.z*.5+.5; vec4 b=texture(uLB,lq); if(b.w>.0005){ pt=texture(uLA,lq).rgb*uLM.w*exp(-max(W.z-2.8,0.)*.5); vec3 l=normalize(b.xyz/b.w*2.-1.); L+=pt*(max(dot(N,l),0.)*.9+.12)*mix(1.,ao,.7); S+=pt*pow(max(dot(N,normalize(l+V)),0.),exq)*spec*(1.+gloss*2.); } }
   vec3 col=alb*L+S+emit;
   float fr=pow(1.-max(dot(N,V),0.),4.); if(spec>.1) col+=mix(uAmb,uAmbIn*.4,inn)*(spec*.35+fr*gloss)*.9;
-  if(uKind==3){ float rim=pow(1.-max(dot(N,V),0.),3.); col+=rim*(uAmb*.35+uAmbIn*.15+uSunCol*sh*.12+pt*.1+vec3(.02,.028,.04))*(.4+.6*max(N.z,0.)); } // 어두워도 윤곽은 읽히게
+  if(uKind==3){ float rim=pow(1.-max(dot(N,V),0.),2.6); col+=rim*(uAmb*.55+uAmbIn*.28+uSunCol*sh*.22+pt*.16+vec3(.022,.032,.048))*(.25+.75*max(N.z,0.))*mix(.5,1.,min(1.,dot(alb,vec3(2.)))); } // 어두워도 윤곽은 읽히게
   col+=uHit*vec3(.55,.1,.06);
   // 플레이어 시야 밖은 어둡고 색이 빠진다. 경계는 거리에 따라 부드럽게
   vec2 q=W.xy-uPlayer.xy; float dist=length(q), ga=atan(q.y,q.x)/6.2831853+.5, un=0.;

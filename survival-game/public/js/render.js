@@ -7,14 +7,14 @@ import { FS_BAKE, FS_NORMAL, LAYERS, groundMap } from './materials.js';
 
 const SIGNS = [['행복편의점', '#1d5a46', '#e8e2cf'], ['온누리약국', '#e3dfd2', '#1f6b3a'], ['할매국밥', '#6b1f17', '#eadfb8'], ['마지막동 파출소', '#1e3358', '#e6e6e0'], ['튼튼철물', '#c08a1e', '#1c1a18'], ['제2 물류창고', '#3a4247', '#d8d4c8'], ['24시마트', '#7a2320', '#f0e8d0'], ['', '#222', '#222']];
 const VARIANTS = [
-  { hair: 'short' }, { hair: 'short', hood: 1, bulk: 1.05 }, { hair: 'long', bulk: 0.88 }, { hair: 'bald', bulk: 1.25, short: 1 }, { hair: 'short', short: 1 }, { hair: 'cap', vest: 1 }, { hair: 'long', coat: 1, bulk: 0.92 },
-  { hair: 'short', pack: 1, collar: 1 }, // 플레이어 전용
+  { hair: 'short', jacket: 1, collar: 1 }, { hair: 'short', hood: 1, jacket: 1, bulk: 1.04 }, { hair: 'long', fem: 1, bulk: 0.92 }, { hair: 'bald', bulk: 1.25, short: 1 }, { hair: 'short', short: 1 }, { hair: 'cap', vest: 1, boots: 1 }, { hair: 'long', fem: 1, coat: 1, bulk: 0.94 },
+  { hair: 'short', pack: 1, hood: 1, collar: 1, jacket: 1, boots: 1 }, // 플레이어 전용
 ];
 const PLAYER_V = VARIANTS.length - 1;
 const QUALITY = { low: { n: 0, lm: 128, sun: 1024, fl: 512, msaa: 0, dpr: 1, tex: 256 }, mid: { n: 1, lm: 192, sun: 1536, fl: 1024, msaa: 2, dpr: 1.5, tex: 512 }, high: { n: 2, lm: 256, sun: 2048, fl: 1024, msaa: 4, dpr: 2, tex: 512 } };
 
 // 색 보정 [lift, gamma, gain, 채도]: 낮 바깥 / 실내 / 밤
-const GRADE = { day: [[-0.006, 0.002, 0.014], [1, 1, 1], [1.03, 1, 0.94], 0.8], indoor: [[-0.006, 0.004, 0.012], [0.99, 1, 1], [1, 0.99, 0.94], 0.6], night: [[-0.006, 0, 0.01], [0.97, 1, 1.03], [1.06, 1, 0.92], 0.88] };
+const GRADE = { day: [[-0.01, 0.002, 0.022], [1.02, 1, 0.98], [1.05, 1.01, 0.93], 0.94], indoor: [[-0.008, 0.002, 0.016], [1.02, 1, 0.98], [1.07, 1, 0.9], 0.88], night: [[-0.006, 0.002, 0.012], [1, 1.02, 1.04], [1.08, 1.01, 0.94], 0.86] };
 const MAX_LIGHTS = 14;
 
 export class Renderer {
@@ -250,8 +250,8 @@ export class Renderer {
     const gl = this.gl; gl.bindVertexArray(this.dq.vao); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3); gl.vertexAttrib2f(3, 0, 0); const R = 15 / this.zoom + 2;
     for (const d of this.decal.list) { if (Math.abs(d.x - this.cam.x) > R || Math.abs(d.y - this.cam.y) > R) continue; const m = trs(d.x, d.y, Math.max(d.z, this.floorZ(g, d.x, d.y)) + 0.012, 0, 0, d.a); for (let i = 0; i < 2; i++) for (let k = 0; k < 3; k++) m[i * 4 + k] *= d.s; gl.vertexAttrib3f(2, d.a % 1, (d.a * 3.7) % 1, d.o); gl.uniformMatrix4fv(u.uModel, false, m); gl.drawArrays(gl.TRIANGLES, 0, 6); }
     gl.uniform1i(u.uKind, 7); // 접지 그늘: 몸통 밑은 넓고 옅게, 디딘 발밑은 좁고 짙게. 발이 들리면 옅어진다
-    const blob = (x, y, z, r, al) => { const m = trs(x, y, z, 0, 0, 0); m[0] = m[5] = r; gl.vertexAttrib3f(2, 0, 0, al); gl.uniformMatrix4fv(u.uModel, false, m); gl.drawArrays(gl.TRIANGLES, 0, 6); };
-    for (const c of chars) { const z = this.floorZ(g, c.x, c.y), b = xf(c.bones[0], 0, 0, 1), low = b[2] - z < 0.5; blob(b[0], b[1], z + 0.014, low ? 0.62 : 0.5, (low ? 0.75 : 0.5) * c.fade); if (low) { const h = xf(c.bones[3], 0, 0, 1.62); blob(h[0], h[1], z + 0.017, 0.26, 0.7 * c.fade); } else for (const s of [0.108, -0.108]) { const f = xf(c.bones[s > 0 ? 12 : 13], 0.035, s, 0.03); blob(f[0], f[1], z + 0.017, 0.19, clamp(0.9 - (f[2] - z) * 5, 0, 0.85) * c.fade); } }
+    const blob = (x, y, z, r, al, r2 = r, a = 0) => { const m = trs(x, y, z, 0, 0, 0), c = Math.cos(a), s = Math.sin(a); m[0] = c * r; m[1] = s * r; m[4] = -s * r2; m[5] = c * r2; gl.vertexAttrib3f(2, 0, 0, al); gl.uniformMatrix4fv(u.uModel, false, m); gl.drawArrays(gl.TRIANGLES, 0, 6); };
+    for (const c of chars) { const z = this.floorZ(g, c.x, c.y), b = xf(c.bones[0], 0, 0, 1), low = b[2] - z < 0.5; blob(b[0], b[1], z + 0.014, low ? 0.62 : 0.5, (low ? 0.75 : 0.5) * c.fade); if (low) { const h = xf(c.bones[3], 0, 0, 1.62); blob(h[0], h[1], z + 0.017, 0.26, 0.7 * c.fade); } else { const F = [0.112, -0.112].map((s) => { const o = c.bones[s > 0 ? 12 : 13], f = xf(o, 0.04, s, 0.03), k = clamp(1 - (f[2] - z) * 5, 0, 1), a = Math.atan2(o[1], o[0]); blob(f[0], f[1], z + 0.017, 0.24, 0.8 * k * c.fade, 0.15, a); blob(f[0], f[1], z + 0.019, 0.15, 0.85 * k * c.fade, 0.075, a); return f; }), dx = F[0][0] - F[1][0], dy = F[0][1] - F[1][1]; blob((F[0][0] + F[1][0]) / 2, (F[0][1] + F[1][1]) / 2, z + 0.015, Math.hypot(dx, dy) * 0.5 + 0.2, 0.6 * c.fade, 0.2, Math.atan2(dy, dx)); } }
     gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
   }
   /** 입자, 손전등 빛줄기, 소음 링, 비 */
@@ -272,9 +272,9 @@ export class Renderer {
 }
 const I = ident();
 const flatten = (b) => { const f = new Float32Array(NB * 16); b.forEach((m, i) => f.set(m, i * 16)); return f; };
-const PLAYER_COL = new Float32Array([0.42, 0.29, 0.215, 0.155, 0.17, 0.115, 0.085, 0.1, 0.135, 0.075, 0.05, 0.035, 0.035, 0.026, 0.02, 0.2, 0.15, 0.095]);
-const TOPS = [[0.21, 0.19, 0.165], [0.1, 0.125, 0.165], [0.22, 0.085, 0.07], [0.13, 0.15, 0.105], [0.3, 0.285, 0.25], [0.075, 0.075, 0.08], [0.24, 0.185, 0.11], [0.15, 0.1, 0.11]], BOTS = [[0.08, 0.095, 0.135], [0.115, 0.1, 0.075], [0.055, 0.055, 0.06], [0.15, 0.13, 0.095], [0.06, 0.07, 0.09]], HAIRS = [[0.03, 0.025, 0.02], [0.075, 0.05, 0.03], [0.14, 0.135, 0.125]];
+const PLAYER_COL = new Float32Array([0.42, 0.29, 0.215, 0.2, 0.135, 0.075, 0.05, 0.062, 0.09, 0.07, 0.046, 0.03, 0.04, 0.027, 0.019, 0.1, 0.108, 0.07, 0.17, 0.165, 0.155]);
+const INNERS = [[0.2, 0.19, 0.17], [0.13, 0.13, 0.14], [0.24, 0.12, 0.1], [0.13, 0.16, 0.19]], TOPS = [[0.21, 0.19, 0.165], [0.1, 0.125, 0.165], [0.22, 0.085, 0.07], [0.13, 0.15, 0.105], [0.3, 0.285, 0.25], [0.075, 0.075, 0.08], [0.24, 0.185, 0.11], [0.15, 0.1, 0.11]], BOTS = [[0.08, 0.095, 0.135], [0.115, 0.1, 0.075], [0.055, 0.055, 0.06], [0.15, 0.13, 0.095], [0.06, 0.07, 0.09]], HAIRS = [[0.022, 0.019, 0.017], [0.05, 0.033, 0.021], [0.075, 0.064, 0.052]];
 /** 옷 무늬: 0 재킷, 1 체크, 2 줄무늬, 3 점퍼, 4 무늬 티 */
 const zstyle = (z) => (z.v === 5 ? 0 : z.v === 6 ? 3 : Math.floor(((z.seed * 37.7) % 1) * 5));
 const zcols = new Map();
-function zcol(z) { let c = zcols.get(z.seed); if (!c) { const r = rng((z.seed * 1e6) | 0), cop = z.v === 5, s = r.range(0.72, 1), w = r.range(-0.015, 0.03), t = cop ? [0.1, 0.13, 0.2] : r.pick(TOPS); c = new Float32Array([(0.27 + w) * s, 0.265 * s, (0.205 - w) * s, ...t, ...(cop ? [0.05, 0.06, 0.085] : r.pick(BOTS)), 0.05, 0.043, 0.036, ...r.pick(HAIRS), 0.045, 0.052, 0.075]); if (zcols.size > 400) zcols.clear(); zcols.set(z.seed, c); } return c; }
+function zcol(z) { let c = zcols.get(z.seed); if (!c) { const r = rng((z.seed * 1e6) | 0), cop = z.v === 5, s = r.range(0.72, 1), w = r.range(-0.015, 0.03), t = cop ? [0.1, 0.13, 0.2] : r.pick(TOPS); c = new Float32Array([(0.25 + w) * s, 0.285 * s, (0.2 - w) * s, ...t, ...(cop ? [0.05, 0.06, 0.085] : r.pick(BOTS)), 0.05, 0.043, 0.036, ...r.pick(HAIRS), 0.045, 0.052, 0.075, ...r.pick(INNERS)]); if (zcols.size > 400) zcols.clear(); zcols.set(z.seed, c); } return c; }
