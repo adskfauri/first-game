@@ -57,7 +57,7 @@ function act(a, v) {
 
 // ── 화면 크기: 모바일 주소창이 접히고 펴져도 보이는 영역에 맞춘다 ──
 function resize() { const vv = window.visualViewport, w = Math.round(document.documentElement.clientWidth || innerWidth), h = Math.round(vv && Math.abs(vv.scale - 1) < 0.02 ? vv.height : innerHeight); document.documentElement.style.setProperty('--vh', h + 'px'); if (renderer) renderer.resize(w, h); dirty = true; if (scrollY || scrollX) scrollTo(0, 0); }
-addEventListener('resize', resize); addEventListener('orientationchange', () => { input.reset(); resize(); setTimeout(resize, 900); setTimeout(resize, 350); }); window.visualViewport?.addEventListener('resize', resize);
+addEventListener('resize', resize); new ResizeObserver(resize).observe(document.documentElement); addEventListener('orientationchange', () => { save(); input.reset(); resize(); setTimeout(resize, 900); setTimeout(resize, 350); }); window.visualViewport?.addEventListener('resize', resize);
 // 누르는 순간 창이 열리면 손을 뗄 때의 클릭이 새 창에 떨어져 바로 닫히거나 엉뚱한 버튼이 눌린다. 같은 창에서 시작한 누름만 받는다
 const rootOf = (e) => e.target.closest?.('#panel, #title, #pause, #dead, #sleeping') ?? null; let downRoot = null;
 addEventListener('pointerdown', (e) => { downRoot = rootOf(e); }, true); addEventListener('click', (e) => { const r = rootOf(e); if (e.isTrusted && e.detail && r && r !== downRoot) { e.stopPropagation(); e.preventDefault(); } }, true);

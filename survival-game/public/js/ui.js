@@ -40,7 +40,8 @@ export class UI {
   }
   nextToast() {
     const box = $('#toasts'), q = this.tq.shift(); box.textContent = ''; this.tNow = q ? { ...q, at: performance.now(), cut: this.tq.length > 0 } : null; if (!q) return;
-    const t = el(`<div class="${q.bad ? 'bad' : ''}"></div>`); t.textContent = q.m; box.append(t); this.tT = setTimeout(() => this.nextToast(), this.tq.length ? 1300 : 2800);
+    const t = el(`<div class="${q.bad ? 'bad' : ''}"></div>`); t.textContent = q.m; box.append(t); for (let f = parseFloat(getComputedStyle(t).fontSize); t.scrollWidth > t.clientWidth && f > 11; ) t.style.fontSize = --f + 'px'; // 좁은 화면에서도 한 줄로
+    this.tT = setTimeout(() => this.nextToast(), this.tq.length ? 1300 : 2800);
   }
   place(b) { const p = $('#place'); p.textContent = b.name; p.classList.remove('show'); void p.offsetWidth; p.classList.add('show'); }
 
