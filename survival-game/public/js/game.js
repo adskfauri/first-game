@@ -253,6 +253,8 @@ export class Game {
     this.blood(z.x, z.y, 1.05); this.sfx('zdie', z.x, z.y); this.hitstop = Math.max(this.hitstop, 0.09); this.emit('shake', 0.5);
   }
   blood(x, y, s) { this.decals.push({ x, y, z: this.world.buildingAt(x, y) >= 0 ? 0.062 : this.world.isRoad(x, y) ? 0.02 : 0.012, a: this.r() * 6.28, s, o: 0.95 }); if (this.decals.length > 160) this.decals.shift(); this.decalVer++; }
+  /** 달릴 때 발밑 먼지. 보이는 효과라 게임 난수는 쓰지 않는다 */
+  dust(p) { const q = lerp(0.42, 0.1, this.nightK()), R = Math.random; for (let i = 0; i < 4; i++) this.parts.push({ x: p.x + (R() - 0.5) * 0.25, y: p.y + (R() - 0.5) * 0.25, z: 0.08, vx: (R() - 0.5) * 0.5 - Math.cos(p.a) * 0.35, vy: (R() - 0.5) * 0.5 - Math.sin(p.a) * 0.35, vz: 0.25 + R() * 0.3, c: [q, q * 0.92, q * 0.78], s: 0.14, T: 0.5 + R() * 0.3, t: 0, g: 0.5, grow: 2.2, o: 0.24 }); }
   part(x, y, z, { c, v = 1, s = 0.06, T = 0.6, g = 7, dir, grow, o = 1, blood }) { const a = dir === undefined ? this.r() * 6.28 : dir + this.r.range(-0.6, 0.6), q = v * this.r.range(0.4, 1.2); this.parts.push({ x, y, z, vx: Math.cos(a) * q, vy: Math.sin(a) * q, vz: v ? this.r.range(-0.2, 1) * v : 0, c, s, T: T * this.r.range(0.7, 1.2), t: 0, g, grow, o, blood }); if (this.parts.length > 500) this.parts.shift(); }
 
   hurtPlayer(dmg, z) {
@@ -312,7 +314,7 @@ export class Game {
     // 바라보는 방향
     p.aiming = !!inp.aim; let want = p.a; if (inp.aim) want = Math.atan2(inp.aim.y - p.y, inp.aim.x - p.x); else if (m > 0.15) want = Math.atan2(inp.my, inp.mx); if (p.grab) want = Math.atan2(p.grab.y - p.y, p.grab.x - p.x); if (!p.swing || p.swing.t < 0.12) p.a = angLerp(p.a, want, 1 - Math.exp(-dt * (inp.aim ? 22 : 12)));
     // 발소리: 보폭마다 소음
-    const ph = p.phase; p.phase += p.speed * dt * (run ? 2.35 : inp.sneak ? 4.2 : 3.3); if (Math.floor(ph / Math.PI) !== Math.floor(p.phase / Math.PI) && p.speed > 0.4) { const kind = p.speed > 3 ? 'run' : inp.sneak || p.speed < 1.4 ? 'sneak' : 'walk'; this.sfx(this.inB >= 0 ? 'stepin' : w.isRoad(p.x, p.y) ? 'stepout' : 'stepgrass', p.x, p.y, { run: 1, walk: 0.5, sneak: 0.18 }[kind]); this.noise(p.x, p.y, NOISE[kind] * (1 - 0.07 * LP.perk(this, 'foot')), kind === 'run' ? 0.4 : 0.16); }
+    const ph = p.phase; p.phase += p.speed * dt * (run ? 2.35 : inp.sneak ? 4.2 : 3.3); if (Math.floor(ph / Math.PI) !== Math.floor(p.phase / Math.PI) && p.speed > 0.4) { const kind = p.speed > 3 ? 'run' : inp.sneak || p.speed < 1.4 ? 'sneak' : 'walk'; if (kind === 'run' && this.inB < 0) this.dust(p); this.sfx(this.inB >= 0 ? 'stepin' : w.isRoad(p.x, p.y) ? 'stepout' : 'stepgrass', p.x, p.y, { run: 1, walk: 0.5, sneak: 0.18 }[kind]); this.noise(p.x, p.y, NOISE[kind] * (1 - 0.07 * LP.perk(this, 'foot')), kind === 'run' ? 0.4 : 0.16); }
     const rest = lerp(1, 0.42, smooth(45, 100, p.fatigue)) * (p.food < 15 || p.water < 15 ? 0.6 : 1); if (run && p.speed > 2.5) p.stam = Math.max(0, p.stam - dt * 9 * (1 - 0.07 * LP.perk(this, 'lung'))); else if (!p.swing) p.stam = Math.min(100, p.stam + dt * (m > 0.2 ? 7 : 14) * rest);
     if (p.swing) { p.swing.t += dt; if (!p.swing.hit && p.swing.t > p.swing.T * 0.42) { p.swing.hit = true; this.melee(p.swing.d); } if (p.swing && p.swing.t >= p.swing.T) p.swing = null; }
     if (p.reload > 0 && (p.reload -= dt) <= 0) { const d = this.weaponDef(); p.reload = 0; if (d.kind === 'gun') { const n = Math.min(d.mag - p.weapon.mag, this.count(d.ammo)); this.take(d.ammo, n); p.weapon.mag += n; this.emit('inv'); } }
@@ -384,15 +386,15 @@ export class Game {
   light() {
     const h = this.hour, n = this.nightK(), day = 1 - n, a = ((h - 6) / 13) * Math.PI, el = clamp(Math.sin(a), 0, 1), low = 1 - smooth(0.05, 0.6, el), ov = 1 - this.rain * 0.7, moon = [-0.35, 0.5, 0.79];
     const sd = [Math.cos(a) * 0.75, 0.45, 0.35 + el * 0.75], l = Math.hypot(...sd), dir = n > 0.55 ? moon : sd.map((v) => v / l), k = n > 0.55 ? 0 : (1 - n / 0.55) * ov;
-    const mk = n > 0.55 ? (n - 0.55) / 0.45 : 0, sun = [0.98 * k + 0.1 * mk, lerp(0.89, 0.55, low) * k + 0.145 * mk, lerp(0.73, 0.3, low) * k + 0.215 * mk]; if (this.red() && mk) { sun[0] += 0.22 * mk; sun[2] *= 0.6;
-    } return { dir, sun, night: n, amb: [lerp(0.056, 0.16, day), lerp(0.073, 0.192, day), lerp(0.105, 0.24, day)], ambIn: [lerp(0.042, 0.215, day), lerp(0.052, 0.215, day), lerp(0.072, 0.215, day)], fog: ((this.foggy() ? 0.55 : 0.2) + this.fogK * 0.32 + n * 0.1 + this.rain * 0.12), fogCol: [lerp(0.014, 0.12, day), lerp(0.019, 0.135, day), lerp(0.029, 0.148, day)], viewR: (lerp(19, 13, n) - (this.foggy() ? 4 : 0)) * (1 - this.tunnel() * 0.45) };
+    const mk = n > 0.55 ? (n - 0.55) / 0.45 : 0, sun = [0.98 * k + 0.075 * mk, lerp(0.89, 0.55, low) * k + 0.112 * mk, lerp(0.73, 0.3, low) * k + 0.19 * mk]; if (this.red() && mk) { sun[0] += 0.22 * mk; sun[2] *= 0.6;
+    } return { dir, sun, night: n, amb: [lerp(0.028, 0.16, day), lerp(0.039, 0.192, day), lerp(0.066, 0.24, day)], ambIn: [lerp(0.024, 0.215, day), lerp(0.028, 0.215, day), lerp(0.052, 0.215, day)], fog: ((this.foggy() ? 0.55 : 0.2) + this.fogK * 0.32 + n * 0.02 + this.rain * 0.12), fogCol: [lerp(0.006, 0.12, day), lerp(0.008, 0.135, day), lerp(0.02, 0.148, day)], viewR: (lerp(19, 13, n) - (this.foggy() ? 4 : 0)) * (1 - this.tunnel() * 0.45) };
   }
   lights() {
     const p = this.p, n = this.nightK(), out = []; if (this.muzzle) out.push({ x: this.muzzle.x, y: this.muzzle.y, z: 1.5, r: 9, c: [3.4, 2.4, 1.1], d: -2 });
-    out.push({ x: p.x, y: p.y, z: 2.3, r: 6, c: [0.12 + n * 0.17, 0.13 + n * 0.2, 0.14 + n * 0.25], d: -1 });
+    out.push({ x: p.x, y: p.y, z: 2.3, r: 6, c: [0.12 + n * 0.1, 0.13 + n * 0.13, 0.14 + n * 0.22], d: -1 });
     for (const e of this.events) if (e.type === 'supply' && !e.box.searched) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 26) out.push({ x: e.x, y: e.y, z: 1.6, r: 7, c: [1.7 + 0.3 * Math.sin(this.now * 9), 0.2, 0.14], d }); }
-    for (const f of this.world.fires) { const d = Math.hypot(f.x - p.x, f.y - p.y); if (d < 26) { const k = 0.85 + 0.15 * Math.sin(this.now * 11 + f.x) * Math.sin(this.now * 7.3); out.push({ x: f.x, y: f.y, z: 1.3, r: 8.5, c: [2.1 * k, 0.95 * k, 0.3 * k], d }); } }
-    if (n > 0.25 && this.day <= 6) for (const l of this.world.lamps) if (l.on) { const d = Math.hypot(l.x - p.x, l.y - p.y); if (d < 24) { const f = Math.sin(this.now * 23 + l.x) * Math.sin(this.now * 3.1 + l.y) > 0.72 ? 0.15 : 1; out.push({ x: l.x + l.dx * 1.25, y: l.y + l.dy * 1.25, z: 4.4, r: 10, c: [1.35 * f * n, 1.0 * f * n, 0.55 * f * n], d }); } }
+    for (const f of this.world.fires) { const d = Math.hypot(f.x - p.x, f.y - p.y); if (d < 26) { const k = 0.85 + 0.15 * Math.sin(this.now * 11 + f.x) * Math.sin(this.now * 7.3); out.push({ x: f.x, y: f.y, z: 1.3, r: 8.5, c: [2.6 * k, 1.1 * k, 0.3 * k], d, halo: 1.3 }); } }
+    if (n > 0.25 && this.day <= 6) for (const l of this.world.lamps) if (l.on) { const d = Math.hypot(l.x - p.x, l.y - p.y); if (d < 26) { const f = Math.sin(this.now * 23 + l.x) * Math.sin(this.now * 3.1 + l.y) > 0.72 ? 0.15 : 1; out.push({ x: l.x + l.dx * 1.25, y: l.y + l.dy * 1.25, z: 4.4, r: 10, c: [2.3 * f * n, 1.45 * f * n, 0.6 * f * n], d, halo: 1.5 }); } }
     return out.sort((a, b) => a.d - b.d);
   }
 

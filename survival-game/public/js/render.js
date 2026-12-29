@@ -2,7 +2,7 @@
 import { clamp, lerp, smooth, perspective, ortho, lookAt, mul, invert, trs, xf, ident, rng } from './util.js';
 import { buildHuman, pose, handMatrix, NB } from './human.js';
 import { buildWorldMeshes, doorMesh, boardMesh, itemMesh, HELD, STRIDE } from './mesh.js';
-import { VS_WORLD, VS_SKIN, VS_FLAT, VS_POST, FS_DEPTH, FS_MAIN, FS_FLAT, FS_POST, FS_BRIGHT, FS_AO } from './shaders.js';
+import { VS_WORLD, VS_SKIN, VS_FLAT, VS_POST, FS_DEPTH, FS_MAIN, FS_FLAT, FS_POST, FS_BRIGHT, FS_AO, VS_LIGHT, FS_LIGHT } from './shaders.js';
 import { FS_BAKE, FS_NORMAL, LAYERS, groundMap } from './materials.js';
 
 const SIGNS = [['행복편의점', '#1d5a46', '#e8e2cf'], ['온누리약국', '#e3dfd2', '#1f6b3a'], ['할매국밥', '#6b1f17', '#eadfb8'], ['마지막동 파출소', '#1e3358', '#e6e6e0'], ['튼튼철물', '#c08a1e', '#1c1a18'], ['제2 물류창고', '#3a4247', '#d8d4c8'], ['24시마트', '#7a2320', '#f0e8d0'], ['', '#222', '#222']];
@@ -11,7 +11,11 @@ const VARIANTS = [
   { hair: 'short', pack: 1, collar: 1 }, // 플레이어 전용
 ];
 const PLAYER_V = VARIANTS.length - 1;
-const QUALITY = { low: { n: 0, sun: 1024, fl: 512, msaa: 0, dpr: 1, tex: 256 }, mid: { n: 1, sun: 1536, fl: 1024, msaa: 2, dpr: 1.5, tex: 512 }, high: { n: 2, sun: 2048, fl: 1024, msaa: 4, dpr: 2, tex: 512 } };
+const QUALITY = { low: { n: 0, lm: 128, sun: 1024, fl: 512, msaa: 0, dpr: 1, tex: 256 }, mid: { n: 1, lm: 192, sun: 1536, fl: 1024, msaa: 2, dpr: 1.5, tex: 512 }, high: { n: 2, lm: 256, sun: 2048, fl: 1024, msaa: 4, dpr: 2, tex: 512 } };
+
+// 색 보정 [lift, gamma, gain, 채도]: 낮 바깥 / 실내 / 밤
+const GRADE = { day: [[-0.006, 0.002, 0.014], [1, 1, 1], [1.03, 1, 0.94], 0.8], indoor: [[-0.006, 0.004, 0.012], [0.99, 1, 1], [1, 0.99, 0.94], 0.6], night: [[-0.006, 0, 0.01], [0.97, 1, 1.03], [1.06, 1, 0.92], 0.88] };
+const MAX_LIGHTS = 14;
 
 export class Renderer {
   constructor(canvas, quality) {
@@ -19,11 +23,11 @@ export class Renderer {
     const gl = (this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }));
     if (!gl) throw new Error('WebGL2');
     this.q = { ...QUALITY[quality] }; this.scale = 1; this.fx = this.q.n > 0; const n = this.q.n; // fx: 번짐·선명도·차폐. 프레임이 떨어지면 해상도보다 먼저 끈다
-    this.prog = { world: this.program(VS_WORLD, FS_MAIN(n)), skin: this.program(VS_SKIN, FS_MAIN(n)), dworld: this.program(VS_WORLD, FS_DEPTH), dskin: this.program(VS_SKIN, FS_DEPTH), flat: this.program(VS_FLAT, FS_FLAT), post: this.program(VS_POST, FS_POST(n)), ...(n > 0 && { bright: this.program(VS_POST, FS_BRIGHT) }), ...(n > 1 && { ao: this.program(VS_POST, FS_AO) }) };
+    this.prog = { world: this.program(VS_WORLD, FS_MAIN(n)), skin: this.program(VS_SKIN, FS_MAIN(n)), dworld: this.program(VS_WORLD, FS_DEPTH), dskin: this.program(VS_SKIN, FS_DEPTH), flat: this.program(VS_FLAT, FS_FLAT), light: this.program(VS_LIGHT, FS_LIGHT), post: this.program(VS_POST, FS_POST(n)), ...(n > 0 && { bright: this.program(VS_POST, FS_BRIGHT) }), ...(n > 1 && { ao: this.program(VS_POST, FS_AO) }) };
     this.noise = this.noiseTex(); this.sign = this.signTex();
     this.vis = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.vis); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 256, 1, 0, gl.RED, gl.FLOAT, null); this.texp(gl.LINEAR, gl.LINEAR, gl.REPEAT, gl.CLAMP_TO_EDGE);
     this.visData = new Float32Array(256);
-    this.sunMap = this.depthMap(this.q.sun); this.flashMap = this.depthMap(this.q.fl);
+    this.sunMap = this.depthMap(this.q.sun); this.flashMap = this.depthMap(this.q.fl); this.lightTex(); this.inK = 0; this.pan = [0, 0];
     this.zoom = 1; this.cam = { x: 0, y: 0 }; this.shake = 0; this.pool = []; this.reveal = new Map();
     this.dyn = this.dynBuf(8); this.decal = { ...this.staticVao(new Float32Array(0)), n: 0, ver: -1 };
     this.emptyVao = gl.createVertexArray(); this.bake();
@@ -63,6 +67,23 @@ export class Renderer {
   depthMap(s) {
     const gl = this.gl, t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, s, s); this.texp(gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); return { t, f, s };
+  }
+  /** 라이트 마스크를 담을 작은 텍스처 두 장. 16비트 실수를 못 그리는 기기는 8비트로 줄여 담는다 */
+  lightTex() {
+    const gl = this.gl, f = gl.createFramebuffer(), s = this.q.lm, ok = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'), make = (fmt) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); const L = [0, 1].map((i) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, s, s); this.texp(gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0); return t; }); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && L; };
+    let t = ok && make(gl.RGBA16F), k = 1; if (!t) { t = make(gl.RGBA8); k = 5; } this.lm = { f, t, s, k }; this.fans = new Map(); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  /** 점광원을 벽에 막히는 부채꼴로 그려 라이트 마스크에 더한다. 고정된 등은 모양을 잠시 재사용한다 */
+  lightPass(g) {
+    const gl = this.gl, P = this.prog.light, H = this.ext + 5, px = (2 * H) / this.lm.s, cx = Math.round(this.cam.x / px) * px, cy = Math.round(this.cam.y / px) * px, N = 56, now = performance.now(); this.lmv = [cx, cy, 1 / H, this.lm.k];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.lm.f); gl.viewport(0, 0, this.lm.s, this.lm.s); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(P.p); gl.uniform4fv(P.u.uLM, this.lmv); gl.bindVertexArray(this.dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn.vb);
+    this.lit = g.lights().filter((l) => Math.abs(l.x - cx) < H + l.r && Math.abs(l.y - cy) < H + l.r).slice(0, MAX_LIGHTS); if (this.fans.size > 60) this.fans.clear();
+    for (const l of this.lit) {
+      const key = l.halo ? l.x + ',' + l.y : null; let c = key && this.fans.get(key);
+      if (!c || now - c.t > 350) { const v = new Float32Array((N + 2) * 8); v[0] = l.x; v[1] = l.y; for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28319, d = Math.min(l.r, g.world.ray(l.x, l.y, Math.cos(a), Math.sin(a), l.r) + 0.3), o = (i + 1) * 8; v[o] = l.x + Math.cos(a) * d; v[o + 1] = l.y + Math.sin(a) * d; } c = { v, t: now }; if (key) this.fans.set(key, c); }
+      gl.uniform4f(P.u.uL, l.x, l.y, l.z, l.r); gl.uniform3fv(P.u.uC, l.c); gl.bufferData(gl.ARRAY_BUFFER, c.v, gl.STREAM_DRAW); gl.drawArrays(gl.TRIANGLE_FAN, 0, N + 2);
+    }
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   }
   /** 정점을 44바이트에서 24바이트로 줄여 올린다 */
   staticVao(v) {
@@ -160,7 +181,7 @@ export class Renderer {
 
   frame(g, dt) {
     const gl = this.gl, p = g.p, P = this.prog, L = g.light();
-    const look = p.dead ? 0 : p.aiming ? 1.8 : 0.9; this.camera(p.x + Math.cos(p.a) * look, p.y + Math.sin(p.a) * look, dt);
+    const look = p.dead ? 0 : p.aiming ? 1.8 : 0.9; this.camera(p.x + Math.cos(p.a) * look + this.pan[0], p.y + Math.sin(p.a) * look + this.pan[1], dt); this.inK += ((g.inB >= 0 ? 1 : 0) - this.inK) * (1 - Math.exp(-dt * 3));
     // 시야: 각도별 도달 거리
     for (let i = 0; i < 256; i++) { const a = ((i + 0.5) / 256 - 0.5) * Math.PI * 2; this.visData[i] = g.world.ray(p.x, p.y, Math.cos(a), Math.sin(a), 30); }
     gl.bindTexture(gl.TEXTURE_2D, this.vis); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RED, gl.FLOAT, this.visData);
@@ -186,18 +207,17 @@ export class Renderer {
     const lit = p.flash && p.batt > 0, fa = p.a, fpos = [p.x + Math.cos(fa) * 0.42 - Math.sin(fa) * 0.16, p.y + Math.sin(fa) * 0.42 + Math.cos(fa) * 0.16, 1.32 - p.crouchA * 0.3], fdir = [Math.cos(fa) * 0.993, Math.sin(fa) * 0.993, -0.115];
     const flashVP = mul(perspective(1.25, 1, 0.12, 20), lookAt(fpos, [fpos[0] + fdir[0], fpos[1] + fdir[1], fpos[2] + fdir[2]]));
     if (lit) depthPass(this.flashMap, flashVP, 18, true);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.disable(gl.POLYGON_OFFSET_FILL); this.lightPass(g);
 
     // 본 장면
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, this.w, this.h); const f = L.fogCol; gl.clearColor(f[0] ** 0.45, f[1] ** 0.45, f[2] ** 0.45, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    [[this.noise, 0], [this.sign, 1], [this.vis, 2], [this.sunMap.t, 3], [this.flashMap.t, 4], [this.gmap, 5]].forEach(([t, i]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); [this.alb, this.nrm].forEach((t, i) => { gl.activeTexture(gl.TEXTURE6 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); }); gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, this.w, this.h); const f = L.fogCol; gl.clearColor(f[0] ** 0.45, f[1] ** 0.45, f[2] ** 0.45, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    [[this.noise, 0], [this.sign, 1], [this.vis, 2], [this.sunMap.t, 3], [this.flashMap.t, 4], [this.gmap, 5], [this.lm.t[0], 8], [this.lm.t[1], 9]].forEach(([t, i]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); [this.alb, this.nrm].forEach((t, i) => { gl.activeTexture(gl.TEXTURE6 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); }); gl.activeTexture(gl.TEXTURE0);
     const flick = p.batt < 12 ? (Math.sin(g.now * 31) * Math.sin(g.now * 17) > -0.2 ? 1 : 0.35) : 1, s = this.project(p.x, p.y, 0.95), depth = s.w, px = this.w / this.cssW;
-    const pl = new Float32Array(24), pc = new Float32Array(18); g.lights().slice(0, 6).forEach((l, i) => { pl.set([l.x, l.y, l.z, l.r], i * 4); pc.set(l.c, i * 3); });
     const common = (pr) => {
       const u = pr.u; gl.useProgram(pr.p); gl.uniformMatrix4fv(u.uVP, false, this.vp); gl.uniformMatrix4fv(u.uSunVP, false, sunVP); gl.uniformMatrix4fv(u.uFlashVP, false, flashVP);
-      gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uSign, 1); gl.uniform1i(u.uVis, 2); gl.uniform1i(u.uSunMap, 3); gl.uniform1i(u.uFlashMap, 4); gl.uniform1i(u.uGround, 5); gl.uniform1i(u.uAlb, 6); gl.uniform1i(u.uNrm, 7);
+      gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uSign, 1); gl.uniform1i(u.uVis, 2); gl.uniform1i(u.uSunMap, 3); gl.uniform1i(u.uFlashMap, 4); gl.uniform1i(u.uGround, 5); gl.uniform1i(u.uAlb, 6); gl.uniform1i(u.uNrm, 7); gl.uniform1i(u.uLA, 8); gl.uniform1i(u.uLB, 9); gl.uniform4fv(u.uLM, this.lmv);
       gl.uniform3fv(u.uEye, this.eye); gl.uniform3fv(u.uSunDir, L.dir); gl.uniform3fv(u.uSunCol, L.sun); gl.uniform3fv(u.uAmb, L.amb); gl.uniform3fv(u.uAmbIn, L.ambIn); gl.uniform3fv(u.uFlashPos, fpos); gl.uniform3fv(u.uFlashDir, fdir); gl.uniform3f(u.uPlayer, p.x, p.y, 0); gl.uniform3fv(u.uFogCol, L.fogCol);
-      gl.uniform1f(u.uFlashI, lit ? 4.2 * flick : 0); gl.uniform1f(u.uTime, g.now % 3600); gl.uniform1f(u.uFog, L.fog); gl.uniform1f(u.uWet, g.rain); gl.uniform1f(u.uViewR, L.viewR); gl.uniform4fv(u.uPL, pl); gl.uniform3fv(u.uPC, pc);
+      gl.uniform1f(u.uFlashI, lit ? 6 * flick : 0); gl.uniform1f(u.uTime, g.now % 3600); gl.uniform1f(u.uFog, L.fog); gl.uniform1f(u.uWet, g.rain); gl.uniform1f(u.uViewR, L.viewR);
       gl.uniform4f(u.uXray, s.x * px, (this.cssH - s.y) * px, this.h * 0.095 * Math.max(1, (12.5 * this.w) / (this.h * 9.6) < 1 ? 0.8 : 1), depth);
       gl.uniform1f(u.uReveal, 0); gl.uniform1f(u.uFade, 1); gl.uniform1f(u.uBlood, 0); gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0);
     };
@@ -210,7 +230,7 @@ export class Renderer {
     gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0); gl.uniform1f(u.uReveal, 0); gl.uniform1i(u.uKind, 0); gl.uniformMatrix4fv(u.uModel, false, I); for (const c of chunks) { this.draw(c); this.draw(c.grass); } this.draw(this.ground); // 넓은 땅은 마지막에 그려 가려진 곳의 계산을 아낀다
     // 핏자국과 발밑 그늘
     if (this.decal.ver !== g.decalVer) this.uploadDecals(g);
-    { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1i(u.uKind, 5); gl.uniform1f(u.uReveal, 0); this.drawDecals(u, chars, g); gl.depthMask(true); gl.disable(gl.BLEND); }
+    { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.uniform1i(u.uKind, 5); gl.uniform1f(u.uReveal, 0); this.drawDecals(u, chars, g); gl.depthMask(true); gl.disable(gl.BLEND); }
     common(P.skin); u = P.skin.u; gl.uniform1i(u.uKind, 3);
     for (const c of chars) { c.flat ??= flatten(c.bones); gl.uniformMatrix4fv(u.uBones, false, c.flat); gl.uniform3fv(u.uColors, c.colors); gl.uniform1f(u.uStyle, c.style); gl.uniform1f(u.uBlood, c.blood); gl.uniform1f(u.uHit, c.hit); gl.uniform1f(u.uFade, c.fade); gl.uniform1f(u.uIndoor, c.indoor); const h = this.humans[c.v]; gl.bindVertexArray(h.vao); gl.drawElements(gl.TRIANGLES, h.n, gl.UNSIGNED_SHORT, 0); }
     this.effects(g, L, lit ? fpos : null, fa, flick);
@@ -221,7 +241,7 @@ export class Renderer {
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.emptyVao);
     if (fx) { pass(P.bright, this.bloomF, this.bw, this.bh, [['uTex', this.tex]]); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, this.bloom); gl.generateMipmap(gl.TEXTURE_2D); }
     if (ao) { pass(P.ao, this.aoF, this.aw, this.ah, [['uDepth', this.dep]]); gl.uniform4f(P.ao.u.uProj, this.near, this.far, Math.tan(0.25), this.w / this.h); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-    pass(P.post, null, this.w, this.h, [['uTex', this.tex], ...(this.q.n ? [['uBloom', this.bloom]] : []), ...(this.q.n > 1 ? [['uAo', this.aoT]] : [])]); u = P.post.u; gl.uniform1f(u.uFx, fx ? 1 : 0); gl.uniform2f(u.uRes, this.w, this.h); gl.uniform1f(u.uTime, g.now % 60); gl.uniform1f(u.uNight, L.night); gl.uniform1f(u.uHurt, clamp(p.hurtT * 0.9 + (p.hp < 30 ? (30 - p.hp) / 60 * (0.7 + 0.3 * Math.sin(g.now * 4)) : 0), 0, 1)); gl.uniform1f(u.uTired, g.tunnel()); gl.uniform1f(u.uLow, clamp((35 - p.hp) / 35, 0, 1)); gl.uniform1f(u.uFadeK, g.fade); gl.uniform1f(u.uAsp, this.w / this.h);
+    pass(P.post, null, this.w, this.h, [['uTex', this.tex], ...(this.q.n ? [['uBloom', this.bloom]] : []), ...(this.q.n > 1 ? [['uAo', this.aoT]] : [])]); u = P.post.u; gl.uniform1f(u.uFx, fx ? 1 : 0); gl.uniform2f(u.uRes, this.w, this.h); gl.uniform1f(u.uTime, g.now % 60); { const A = GRADE.day, B = GRADE.indoor, C = GRADE.night, m = (i) => [0, 1, 2].map((j) => lerp(lerp(A[i][j], B[i][j], this.inK), C[i][j], L.night)); gl.uniform3fv(u.uLift, m(0)); gl.uniform3fv(u.uGam, m(1)); gl.uniform3fv(u.uGain, m(2)); gl.uniform1f(u.uSat, lerp(lerp(A[3], B[3], this.inK), C[3], L.night)); } gl.uniform1f(u.uNight, L.night); gl.uniform1f(u.uHurt, clamp(p.hurtT * 0.9 + (p.hp < 30 ? (30 - p.hp) / 60 * (0.7 + 0.3 * Math.sin(g.now * 4)) : 0), 0, 1)); gl.uniform1f(u.uTired, g.tunnel()); gl.uniform1f(u.uLow, clamp((35 - p.hp) / 35, 0, 1)); gl.uniform1f(u.uFadeK, g.fade); gl.uniform1f(u.uAsp, this.w / this.h);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
   }
   draw(m) { if (!m.n) return; this.gl.bindVertexArray(m.vao); this.gl.drawArrays(this.gl.TRIANGLES, 0, m.n); }
@@ -229,20 +249,25 @@ export class Renderer {
   drawDecals(u, chars, g) {
     const gl = this.gl; gl.bindVertexArray(this.dq.vao); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3); gl.vertexAttrib2f(3, 0, 0); const R = 15 / this.zoom + 2;
     for (const d of this.decal.list) { if (Math.abs(d.x - this.cam.x) > R || Math.abs(d.y - this.cam.y) > R) continue; const m = trs(d.x, d.y, Math.max(d.z, this.floorZ(g, d.x, d.y)) + 0.012, 0, 0, d.a); for (let i = 0; i < 2; i++) for (let k = 0; k < 3; k++) m[i * 4 + k] *= d.s; gl.vertexAttrib3f(2, d.a % 1, (d.a * 3.7) % 1, d.o); gl.uniformMatrix4fv(u.uModel, false, m); gl.drawArrays(gl.TRIANGLES, 0, 6); }
-    gl.uniform1i(u.uKind, 7); for (const c of chars) { const m = trs(c.x, c.y, this.floorZ(g, c.x, c.y) + 0.016, 0, 0, 0); m[0] = m[5] = 0.5; gl.vertexAttrib3f(2, 0, 0, 0.62 * c.fade); gl.uniformMatrix4fv(u.uModel, false, m); gl.drawArrays(gl.TRIANGLES, 0, 6); }
+    gl.uniform1i(u.uKind, 7); // 접지 그늘: 몸통 밑은 넓고 옅게, 디딘 발밑은 좁고 짙게. 발이 들리면 옅어진다
+    const blob = (x, y, z, r, al) => { const m = trs(x, y, z, 0, 0, 0); m[0] = m[5] = r; gl.vertexAttrib3f(2, 0, 0, al); gl.uniformMatrix4fv(u.uModel, false, m); gl.drawArrays(gl.TRIANGLES, 0, 6); };
+    for (const c of chars) { const z = this.floorZ(g, c.x, c.y), b = xf(c.bones[0], 0, 0, 1), low = b[2] - z < 0.5; blob(b[0], b[1], z + 0.014, low ? 0.62 : 0.5, (low ? 0.75 : 0.5) * c.fade); if (low) { const h = xf(c.bones[3], 0, 0, 1.62); blob(h[0], h[1], z + 0.017, 0.26, 0.7 * c.fade); } else for (const s of [0.108, -0.108]) { const f = xf(c.bones[s > 0 ? 12 : 13], 0.035, s, 0.03); blob(f[0], f[1], z + 0.017, 0.19, clamp(0.9 - (f[2] - z) * 5, 0, 0.85) * c.fade); } }
     gl.enableVertexAttribArray(2); gl.enableVertexAttribArray(3);
   }
   /** 입자, 손전등 빛줄기, 소음 링, 비 */
   effects(g, L, fpos, fa, flick) {
-    const gl = this.gl, P = this.prog.flat, tri = [], pts = [], add = [], V = (a, x, y, z, r, gg, b, al, s = 0) => a.push(x, y, z, r, gg, b, al, s);
+    const gl = this.gl, P = this.prog.flat, tri = [], pts = [], add = [], halo = [], V = (a, x, y, z, r, gg, b, al, s = 0) => a.push(x, y, z, r, gg, b, al, s);
     // 소음 링: 반경은 좀비가 듣는 반경 그대로
     for (const r of g.rings) { const k = 1 - r.t / 0.35, R = r.r * (1 - 0.12 * k), n = Math.max(24, Math.round(R * 7)), w = 0.05 + R * 0.007, al = k * r.o; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, q = (an, rr, z = 0.09) => [r.x + Math.cos(an) * rr, r.y + Math.sin(an) * rr, z]; const c = r.hot ? [1, 0.45, 0.25] : [0.75, 0.82, 0.85]; for (const v of [q(a, R - w), q(b, R - w), q(b, R), q(a, R - w), q(b, R), q(a, R)]) V(tri, ...v, ...c, al); } }
-    if (fpos) { const n = 20, rad = 10; for (let i = 0; i < n; i++) { const e = (t) => { const a = fa + (t / n - 0.5) * 0.74, d = Math.min(rad, g.world.ray(fpos[0], fpos[1], Math.cos(a), Math.sin(a), rad)), k = 1 - Math.abs(t / n - 0.5) * 2; return [fpos[0] + Math.cos(a) * d, fpos[1] + Math.sin(a) * d, fpos[2] - 0.12 * d * 0.9, (1 - d / rad) * 0.1 * k, k]; }; const a = e(i), b = e(i + 1), st = (0.05 + L.fog * 0.16) * L.night * flick; V(add, ...fpos, 1, 0.92, 0.75, st * (a[4] + b[4]) / 2); V(add, a[0], a[1], a[2], 1, 0.92, 0.75, a[3] * st); V(add, b[0], b[1], b[2], 1, 0.92, 0.75, b[3] * st); } }
+    if (fpos) { const n = 20, rad = 10, hz = [1, 0.8, 0.5]; for (let i = 0; i < n; i++) { const e = (t) => { const a = fa + (t / n - 0.5) * 0.74, d = Math.min(rad, g.world.ray(fpos[0], fpos[1], Math.cos(a), Math.sin(a), rad)), k = 1 - Math.abs(t / n - 0.5) * 2; return [fpos[0] + Math.cos(a) * d, fpos[1] + Math.sin(a) * d, fpos[2] - 0.12 * d * 0.9, 0, k * k]; }; const a = e(i), b = e(i + 1), st = (0.1 + L.fog * 0.22) * L.night * flick; V(add, ...fpos, ...hz, st * (a[4] + b[4]) / 2); V(add, a[0], a[1], a[2], ...hz, 0); V(add, b[0], b[1], b[2], ...hz, 0); }
+      // 빛줄기 속을 떠다니는 먼지
+      for (let i = 0; i < 16; i++) { const d = 0.8 + ((i * 1.37 + g.now * 0.11) % 5), a = fa + Math.sin(i * 7.3 + g.now * 0.23) * 0.24, z = fpos[2] - 0.12 * d + Math.sin(i * 3.1 + g.now * 0.5) * 0.14 * d; if (d < g.world.ray(fpos[0], fpos[1], Math.cos(a), Math.sin(a), 7)) V(halo, fpos[0] + Math.cos(a) * d, fpos[1] + Math.sin(a) * d, z, ...hz, 0.4 * L.night * flick * Math.min(1, d - 0.8) * (1 - d / 6), 0.022); } }
+    if (L.night > 0.2) for (const l of this.lit) if (l.halo) { const c = l.c.map((v) => v * 0.4); V(halo, l.x, l.y, l.z, ...c, (0.14 + L.fog * 0.3) * L.night, l.halo * 2.2); if (l.z > 3) V(halo, l.x, l.y, l.z + 0.3, ...c, 0.95 * L.night, 0.55); }
     for (const q of g.parts) { const k = q.t / q.T; V(pts, q.x, q.y, q.z, q.c[0], q.c[1], q.c[2], q.o * (q.grow ? (1 - k) * Math.min(1, k * 5) : 1 - k * k), q.s * (1 + (q.grow ?? 0) * k)); }
     if (g.rain > 0.05 && g.inB < 0) for (let i = 0, n = 260 * g.rain; i < n; i++) { const x = this.cam.x + ((i * 7.31 + 3) % 22) - 11, y = this.cam.y + ((i * 4.77) % 22) - 11, z = 8 - ((g.now * 13 + i * 1.73) % 8), c = 0.35 * (0.4 + (1 - L.night) * 0.6), w = 0.008; V(tri, x - w, y + w, z, c, c, c * 1.1, 0.35); V(tri, x + w, y - w, z, c, c, c * 1.1, 0.35); V(tri, x + 0.03, y, z + 0.5, c, c, c * 1.1, 0); }
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, this.vp); gl.uniform1f(P.u.uPx, this.h / (2 * Math.tan(0.25))); gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(this.dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn.vb);
-    const run = (a, mode, pt, dst) => { if (!a.length) return; gl.blendFunc(gl.SRC_ALPHA, dst); gl.uniform1i(P.u.uPt, pt); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STREAM_DRAW); gl.drawArrays(mode, 0, a.length / 8); };
-    run(tri, gl.TRIANGLES, 0, gl.ONE_MINUS_SRC_ALPHA); run(pts, gl.POINTS, 1, gl.ONE_MINUS_SRC_ALPHA); run(add, gl.TRIANGLES, 0, gl.ONE); gl.depthMask(true); gl.disable(gl.BLEND);
+    const run = (a, mode, pt, dst) => { if (!a.length) return; gl.blendFuncSeparate(gl.SRC_ALPHA, dst, dst === gl.ONE && a === halo ? gl.ONE : gl.ZERO, gl.ONE); gl.uniform1i(P.u.uPt, pt); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STREAM_DRAW); gl.drawArrays(mode, 0, a.length / 8); };
+    run(tri, gl.TRIANGLES, 0, gl.ONE_MINUS_SRC_ALPHA); run(pts, gl.POINTS, 1, gl.ONE_MINUS_SRC_ALPHA); run(add, gl.TRIANGLES, 0, gl.ONE); run(halo, gl.POINTS, 1, gl.ONE); gl.depthMask(true); gl.disable(gl.BLEND);
   }
 }
 const I = ident();

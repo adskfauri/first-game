@@ -27,11 +27,21 @@ const TIP = { bleed: '출혈은 멈추지 않는다. 붕대를 핫바에 두고 
 
 export class UI {
   constructor(api) { this.api = api; this.panel = null; this.loot = null; this.tab = 'bag'; this.thr = []; this.hudT = 0; const h = $('#hot'); for (let i = 0; i < 5; i++) { const b = el(`<button type="button" class="slot"><i>${i + 1}</i><span></span><b></b></button>`); b.addEventListener('pointerdown', (e) => { e.preventDefault(); api.act('hot' + i); }); h.append(b); } this.slots = [...h.children];
-    grain(); for (const b of document.querySelectorAll('#btns button')) b.innerHTML = `${line(ACT[b.dataset.act])}<span>${b.textContent}</span>`; for (const [k, d] of Object.entries(LIFE)) { const e = $(`.st.${k} span`); e.setAttribute('aria-label', e.textContent); e.innerHTML = line(d); }
+    grain(); for (const b of document.querySelectorAll('#btns button')) b.innerHTML = `${line(ACT[b.dataset.act])}<span>${b.textContent}</span>`; for (const [k, d] of Object.entries(LIFE)) { const e = $(`.st.${k} span`); e.setAttribute('aria-label', e.textContent); e.innerHTML = line(d); e.parentElement.append(el(`<b id="n-${k}"></b>`)); }
     for (let i = 0; i < 8; i++) { const t = el('<div class="threat"></div>'); $('#threats').append(t); this.thr.push(t); }
     $('#close').onclick = () => this.close(); $('#ppause').onclick = () => api.act('pause'); $('#panel').addEventListener('click', (e) => { if (e.target.id === 'panel') this.close(); }); for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { this.tab = b.dataset.tab; this.loot = null; this.draw(); };
     $('#prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); api.act('interact'); }); $('#list').addEventListener('click', (e) => this.click(e)); $('#lootlist').addEventListener('click', (e) => this.click(e)); $('#takeall').onclick = () => this.takeAll(); }
-  toast(m, bad) { const t = el(`<div class="${bad ? 'bad' : ''}"></div>`); t.textContent = m; const box = $('#toasts'); if (box.lastChild?.textContent === m) box.lastChild.remove(); box.append(t); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3100); }
+/** 알림은 한 줄씩 차례로. 위험 알림이 먼저 나오고, 밀리면 짧게 보여주고 오래된 것부터 버린다 */
+  toast(m, bad) {
+    const Q = (this.tq ??= []); if (this.tNow?.m === m || Q.some((q) => q.m === m)) return;
+    if (bad) { const i = Q.findIndex((q) => !q.bad); Q.splice(i < 0 ? Q.length : i, 0, { m, bad }); } else Q.push({ m });
+    while (Q.length > 4) { const i = Q.findIndex((q) => !q.bad); Q.splice(Math.max(0, i), 1); }
+    if (!this.tNow) this.nextToast(); else if (!this.tNow.cut) { this.tNow.cut = true; clearTimeout(this.tT); this.tT = setTimeout(() => this.nextToast(), Math.max(0, (bad && !this.tNow.bad ? 450 : 1300) - (performance.now() - this.tNow.at))); }
+  }
+  nextToast() {
+    const box = $('#toasts'), q = this.tq.shift(); box.textContent = ''; this.tNow = q ? { ...q, at: performance.now(), cut: this.tq.length > 0 } : null; if (!q) return;
+    const t = el(`<div class="${q.bad ? 'bad' : ''}"></div>`); t.textContent = q.m; box.append(t); this.tT = setTimeout(() => this.nextToast(), this.tq.length ? 1300 : 2800);
+  }
   place(b) { const p = $('#place'); p.textContent = b.name; p.classList.remove('show'); void p.offsetWidth; p.classList.add('show'); }
 
   // ── HUD ──
@@ -39,7 +49,7 @@ export class UI {
     const p = g.p; this.hudT -= dt; this.threats(g, r); const t = !g.sleep && !p.act && !this.panel && !p.dead ? g.target() : null; this.tgt = t; const pr = $('#prompt'); pr.hidden = !t; if (t) { const low = t.z < 0.5, s = r.project(t.x, t.y, low ? 0 : t.z + 0.35), me = r.project(g.p.x, g.p.y, 0); if (low) s.y = Math.max(s.y, me.y) + 52; else if (Math.abs(s.x - me.x) < 90 && s.y > me.y - 95 && s.y < me.y + 36) s.y = me.y + 60; pr.style.transform = `translate(${clamp(s.x, 80, r.cssW - 80)}px,${clamp(s.y, 90, r.cssH - 60)}px) translate(-50%,-100%)`; const tx = t.label; if (pr.dataset.t !== tx) { pr.dataset.t = tx; pr.lastElementChild.textContent = tx; } pr.classList.toggle('dim', !!t.empty); }
     const a = p.act, ga = $('#gauge'); ga.hidden = !a && !p.grab; if (a) { ga.className = ''; ga.firstElementChild.textContent = a.label; ga.lastElementChild.firstElementChild.style.width = Math.min(100, (a.t / a.T) * 100) + '%'; } else if (p.grab) { ga.className = 'grab'; ga.firstElementChild.textContent = document.body.classList.contains('touch') ? '붙잡혔다! 밀치기 연타' : '붙잡혔다! Space 연타'; ga.lastElementChild.firstElementChild.style.width = Math.min(100, p.struggle * 100) + '%'; }
     if (this.hudT > 0) return; this.hudT = 0.12;
-    for (const [k, v] of [['hp', p.hp], ['stam', p.stam], ['food', p.food], ['water', p.water]]) { const b = $(`#b-${k}`); b.style.width = clamp(v, 0, 100) + '%'; b.parentElement.parentElement.classList.toggle('low', v < 25); }
+    for (const [k, v] of [['hp', p.hp], ['stam', p.stam], ['food', p.food], ['water', p.water]]) { const b = $(`#b-${k}`); b.style.width = clamp(v, 0, 100) + '%'; this.text(`#n-${k}`, String(Math.ceil(clamp(v, 0, 100)))); b.parentElement.parentElement.classList.toggle('low', v < 25); }
     const h = Math.floor(g.hour), m = Math.floor((g.hour % 1) * 6) * 10; this.text('#clock', `${g.day}일차 ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`); this.text('#kills', `처치 ${g.stats.kills}`); $('#clockbox').classList.toggle('night', g.night);
     const w = p.weapon, d = g.weaponDef(); this.text('#wname', d.name); this.text('#wammo', d.kind === 'gun' ? `${w.mag} / ${g.count(d.ammo)}${p.reload > 0 ? ' 장전 중' : ''}` : w ? `내구도 ${Math.ceil((w.dur / d.dur) * 100)}%` : ''); $('#batt').hidden = !g.count('flashlight'); $('#batt i').style.width = p.batt + '%'; $('#batt').classList.toggle('low', p.batt < 20);
     this.moodles(g); this.slots.forEach((s, i) => { const id = p.hot[i], n = id ? g.count(id) : 0, key = `${id}|${n}|${p.weapon?.id === id}`; if (s.dataset.k === key) return; s.dataset.k = key; s.children[1].innerHTML = id ? iconSvg(id) : ''; s.children[2].textContent = n > 1 ? n : ''; s.classList.toggle('none', !n); s.classList.toggle('eq', !!id && p.weapon?.id === id); s.setAttribute('aria-label', id ? ITEMS[id].name : '빈 칸'); });

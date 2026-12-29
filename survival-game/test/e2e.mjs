@@ -35,6 +35,8 @@ await Promise.all([
     const { page, check, g, until, shot, overflow } = T;
     check('첫 화면에 제목·조작 안내·목표가 보인다', await page.isVisible('text=마지막 동네') && await page.isVisible('text=살아남는 법')); check('첫 화면 넘침 없음', !(await overflow()).length, (await overflow()).join()); check('첫 입력 전 오디오 미생성', await g(() => __t.audio.ctx === null)); await shot('title');
     await START(T); check('첫 입력 뒤 오디오 시작', await until(() => __t.audio.ctx?.state === 'running'));
+    const seen = await g(async () => { const box = document.querySelector('#toasts'), out = []; let max = 0; const o = new MutationObserver(() => { max = Math.max(max, box.children.length); if (box.textContent && out.at(-1) !== box.textContent) out.push(box.textContent); }); o.observe(box, { childList: true, subtree: true }); for (const [m, b] of [['가', 0], ['나', 0], ['위험', 1], ['나', 0]]) __t.ui.toast(m, b); await new Promise((r) => setTimeout(r, 6500)); o.disconnect(); return { max, s: out.join() }; });
+    check('알림은 한 줄씩, 위험 먼저, 중복 없이', seen.max === 1 && /(위험,가|가,위험),나$/.test(seen.s), JSON.stringify(seen));
     // 좀비가 끼어들면 결과가 들쭉날쭉하므로 이 경로에서는 잠시 비운다
     await g(() => { __t.game.keep = __t.game.zombies; __t.game.zombies = []; });
     const p0 = await g(() => ({ x: __t.game.p.x, y: __t.game.p.y })); await page.keyboard.down('KeyS'); await until((p) => Math.hypot(__t.game.p.x - p.x, __t.game.p.y - p.y) > 0.35, p0); await page.keyboard.up('KeyS');

@@ -24,7 +24,7 @@ uniform sampler2D uNoise, uSign, uVis, uGround; uniform sampler2DArray uAlb, uNr
 uniform mat4 uSunVP, uFlashVP;
 uniform vec3 uEye, uSunDir, uSunCol, uAmb, uAmbIn, uFlashPos, uFlashDir, uPlayer, uFogCol;
 uniform float uFlashI, uTime, uFog, uWet, uViewR;
-uniform vec4 uPL[6]; uniform vec3 uPC[6];
+uniform sampler2D uLA, uLB; uniform vec4 uLM; // 라이트 마스크: 색 / 방향, 중심 xy·배율·세기
 uniform int uKind;          // 0 일반, 1 건물 벽, 2 지붕, 3 인물, 4 모델, 5 핏자국, 6 실내 가구, 7 발밑 그늘
 uniform float uReveal, uFade, uBlood, uHit, uCrack, uStyle;
 uniform vec4 uXray;         // 화면 픽셀 x,y, 반경, 플레이어 깊이
@@ -49,10 +49,10 @@ void main(){
   float d=ign(gl_FragCoord.xy);
   if(uKind==7){ float r=length(vL.xy); o=vec4(0.,0.,0.,smoothstep(1.,.1,r)*vC.z); return; }
   if(uFade<1.&&uFade<=d) discard;
-  bool cap=false;
+  bool cap=false; vec3 W=vW; // W: 빛을 받을 자리. 잘린 단면에서는 잘린 높이의 점
   if(uKind==1&&uReveal>0.){ // 플레이어 쪽 벽은 낮게 잘라 실내를 보여준다. 잘린 속은 꽉 찬 단면으로 칠한다
-    float side=dot(vW.xy-uPlayer.xy,vec2(.7071)); float h=mix(3.2,mix(2.75,.62,smoothstep(-.35,.25,side)),uReveal);
-    if(vW.z>h) discard; cap=!gl_FrontFacing; }
+    float side=dot(vW.xy-uPlayer.xy,vec2(.7071)); float h=mix(3.2,mix(2.75,.62,clamp((side+.3)/.5,0.,1.)),uReveal);
+    if(vW.z>h) discard; cap=!gl_FrontFacing; if(cap){ vec3 e=normalize(uEye-vW); W+=e*min((h-vW.z)/max(e.z,.2),1.2); } }
   if(uKind==2&&uReveal>d) discard;
   if((uKind<3&&!(uKind==1&&uReveal>.5)||uKind==6)&&vW.z>(uKind==6?.5:1.)){ // 플레이어를 가리는 것은 둥글게 비운다
     float depth=1./gl_FragCoord.w; if(depth<uXray.w-(uKind==6?.55:1.)){ float q=length((gl_FragCoord.xy-uXray.xy)*vec2(1.,.8))/uXray.z; if(q<.6+d*.5) discard; } }
@@ -109,12 +109,13 @@ void main(){
       else if(m==33){ float kn=smoothstep(.17,.02,abs(vL.z-.52))*step(0.,vL.x)+.5*smoothstep(.14,.0,abs(vL.z-.76))*fr; alb*=1.+kn*.35; alb*=1.-.45*smoothstep(.006,.0,abs(vL.x))*step(.1,abs(vL.y)); if(vL.z>.955) alb=vec3(.045,.035,.026)*(.7+wv*.5); alb=mix(alb,vec3(.13,.105,.075)*(.6+n3.r*.5),smoothstep(.42,.05,vL.z+(n3.g-.5)*.3)*.6); }
       else { float s=max(smoothstep(.007,.002,abs(fract(vL.z*7.5)-.5)/7.5),smoothstep(.006,.002,abs(abs(vL.y)-.06))); alb*=1.-s*.45; } }
     ao*=mix(.62,1.,smoothstep(.0,.9,vL.z)); ao*=mix(.72,1.,smoothstep(.0,.05,abs(abs(vL.y)-.165)+step(1.36,vL.z)+step(vL.z,.95))); }
-  if(cap){ alb=vec3(.075,.07,.064)*(.7+n3.r*.6); N=vec3(0,0,1); ao=1.; gloss=.05; spec=0.; }
+  if(cap){ vec4 G=texture(uAlb,vec3(W.xy/1.3,3.)); alb=vec3(.15,.138,.12)*(G.rgb*G.rgb*1.7)*(.75+nz(W.xy*.6).r*.5); N=N0=vec3(0,0,1); ao=1.; gloss=.05; spec=0.; }
+  else if(uKind==1&&vIn<.5&&an.z<.5&&vW.z<.2){ vec4 G=texture(uAlb,vec3((an.x>an.y?vW.yz:vW.xz)/1.3,3.)); alb=vec3(.12,.115,.105)*(G.rgb*G.rgb*1.8)*(vW.z>.18?.4:1.); gloss=.1; spec=.02; } // 기초 콘크리트가 벽과 땅을 잇는다
   // 땅: 흙이 번진 가장자리, 묵은 피, 바퀴 자국, 닿은 그늘
   if(gnd){ if(m==1||m==3||m==20){ float e=smoothstep(.3,.62,gm.g+(n2.g-.5)*.5+(n3.r-.5)*.25); vec4 G=texture(uAlb,vec3(vW.xy/3.4,2.)); alb=mix(alb,G.rgb*G.rgb*.37,e*.92); gloss*=1.-e; alb*=1.-gm.a*(m==3?.3:.55); } else if(m==2){ float e=smoothstep(.95,.45,gm.g+(n2.g-.5)*.4); alb=mix(alb,vec3(.1,.08,.057)*(.6+n3.r*.8),e*.6); } }
   if((gnd||uKind==1&&an.z>.65&&vW.z<.1)&&gm.b>.02&&!cap){ float b=smoothstep(.42,.6,gm.b*.75+(n2.a-.5)*.7+(n3.b-.5)*.3); alb=mix(alb,vec3(.06,.014,.01)*(.6+n3.r*.6),b*.82); gloss=mix(gloss,.35,b); }
   if((gnd||vW.z<.12&&an.z>.65)&&uKind<2) ao*=1.-gm.r*.72;
-  if(uKind==1&&an.z<.5) ao*=mix(.58,1.,smoothstep(.0,.55,vW.z));
+  if(uKind==1&&an.z<.5&&!cap) ao*=mix(.4,1.,smoothstep(.0,.6,vW.z));
   if(uKind==6) ao*=mix(.6,1.,smoothstep(.02,.5,vW.z));
   float alpha=1.;
   if(uKind==3&&uBlood>0.){ float ch=smoothstep(.34,.0,length((vL.yz-vec2(0.,1.36))*vec2(1.2,.8)))*step(0.,vL.x)*step(.2,uBlood); float b=nz(vL.yz*1.1+vL.x*.7+uBlood*7.3).g*.65+nz(vL.xz*3.1+uBlood*3.).r*.4+ch*.14; float k=smoothstep(.69-uBlood*.18,.79-uBlood*.16,b)*(m==31?.25:1.); alb=mix(alb,vec3(.05,.008,.006)*(.6+n3.g*.7),k*.88); gloss=mix(gloss,.6,k*.6); spec=mix(spec,.07,k); alb*=1.-.4*smoothstep(.48,.75,n1.g+n2.b*.2)*min(1.,uBlood*3.); }
@@ -122,21 +123,22 @@ void main(){
 
   // 조명
   float ndl=max(dot(N,uSunDir),0.), exq=mix(5.,150.,gloss*gloss);
-  float sh=shadow(uSunMap,uSunVP*vec4(vW+N0*.035,1.),.0009,.0007);
+  float sh=shadow(uSunMap,uSunVP*vec4(W+N0*.035,1.),.0009,.0007);
   float inn=vIn; float win=uKind==3||uKind==4||uKind==5?gm.g:gm.g; vec3 sky=uAmb*mix(vec3(.5,.47,.42),vec3(1.12),N.z*.5+.5), ind=uAmbIn*(.68+1.75*win)*(.72+.28*N.z);
   vec3 L=mix(sky,ind,inn)*ao+uSunCol*ndl*sh*mix(1.,ao,.35); vec3 S=uSunCol*sh*pow(max(dot(N,normalize(uSunDir+V)),0.),exq)*spec*(1.+gloss*3.)*(ndl>0.?1.:0.);
-  if(uFlashI>0.){ vec3 l=uFlashPos-vW; float dd=length(l); l/=dd; float c=dot(-l,uFlashDir);
+  if(uFlashI>0.){ vec3 l=uFlashPos-W; float dd=length(l); l/=dd; float c=dot(-l,uFlashDir);
     // 손전등: 밝은 심, 고르지 않은 테두리, 약한 번짐
-    float ang=1.-c, cone=smoothstep(.115,.045,ang)*.62+smoothstep(.032,.004,ang)*.75+smoothstep(.36,.1,ang)*.07; cone*=.9+.1*sin(sqrt(max(ang,0.))*95.);
-    if(cone>.002){ float fs=shadow(uFlashMap,uFlashVP*vec4(vW+N0*.03,1.),.0012,.0011); float at=uFlashI/(1.+dd*dd*.03)*smoothstep(20.,10.,dd);
-      float nl=max(dot(N,l),0.)*.88+.12*ao; vec3 fc=vec3(1.,.9,.72)*cone*at*fs; L+=fc*nl; S+=fc*pow(max(dot(N,normalize(l+V)),0.),exq)*spec*2.5; } }
-  for(int i=0;i<6;i++){ if(uPL[i].w<=0.) continue; vec3 l=uPL[i].xyz-vW; float dd=length(l); float a=max(0.,1.-dd/uPL[i].w); a*=a; float nl=max(dot(N,l/dd),0.)*.85+.15; L+=uPC[i]*a*nl*mix(1.,ao,.6); S+=uPC[i]*a*pow(max(dot(N,normalize(l/dd+V)),0.),exq)*spec*(1.+gloss*2.); }
+    float ang=1.-c, cone=smoothstep(.135,.03,ang)*.62+smoothstep(.04,.0,ang)*.8+smoothstep(.42,.1,ang)*.06; cone*=.95+.05*sin(sqrt(max(ang,0.))*70.);
+    if(cone>.002){ float fs=shadow(uFlashMap,uFlashVP*vec4(W+N0*.03,1.),.0012,.0011); float at=uFlashI/(1.+dd*dd*.03)*smoothstep(20.,10.,dd);
+      float nl=max(dot(N,l),0.)*.88+.12*ao; vec3 fc=mix(vec3(1.,.68,.36),vec3(1.,.87,.62),smoothstep(.0,.9,cone))*cone*at*fs; L+=fc*nl; S+=fc*pow(max(dot(N,normalize(l+V)),0.),exq)*spec*2.5; } }
+  // 라이트 마스크에서 모든 점광원을 한 번에 읽는다. 벽에 막힌 빛은 마스크에 이미 빠져 있다
+  vec3 pt=vec3(0.); { vec2 lq=(W.xy+N0.xy*.14-uLM.xy)*uLM.z*.5+.5; vec4 b=texture(uLB,lq); if(b.w>.0005){ pt=texture(uLA,lq).rgb*uLM.w*exp(-max(W.z-2.8,0.)*.5); vec3 l=normalize(b.xyz/b.w*2.-1.); L+=pt*(max(dot(N,l),0.)*.9+.12)*mix(1.,ao,.7); S+=pt*pow(max(dot(N,normalize(l+V)),0.),exq)*spec*(1.+gloss*2.); } }
   vec3 col=alb*L+S+emit;
   float fr=pow(1.-max(dot(N,V),0.),4.); if(spec>.1) col+=mix(uAmb,uAmbIn*.4,inn)*(spec*.35+fr*gloss)*.9;
-  if(uKind==3){ float rim=pow(1.-max(dot(N,V),0.),3.); col+=rim*(uAmb*.35+uAmbIn*.15+vec3(.012,.015,.021))*(.4+.6*max(N.z,0.)); } // 어두워도 윤곽은 읽히게
+  if(uKind==3){ float rim=pow(1.-max(dot(N,V),0.),3.); col+=rim*(uAmb*.35+uAmbIn*.15+uSunCol*sh*.12+pt*.1+vec3(.02,.028,.04))*(.4+.6*max(N.z,0.)); } // 어두워도 윤곽은 읽히게
   col+=uHit*vec3(.55,.1,.06);
   // 플레이어 시야 밖은 어둡고 색이 빠진다. 경계는 거리에 따라 부드럽게
-  vec2 q=vW.xy-uPlayer.xy; float dist=length(q), ga=atan(q.y,q.x)/6.2831853+.5, un=0.;
+  vec2 q=W.xy-uPlayer.xy; float dist=length(q), ga=atan(q.y,q.x)/6.2831853+.5, un=0.;
   if(dist>.5) for(int i=-VT;i<=VT;i++){ float vr=texture(uVis,vec2(ga+float(i)*.009/float(max(VT,1)),.5)).r; un+=smoothstep(vr+.1,vr+.9,dist); } un*=(1./float(VT*2+1))*(1.-.75*smoothstep(2.2,2.9,vW.z)); if(uKind==3) un*=.3;
   un=max(un,smoothstep(uViewR,uViewR+6.,dist)*.85);
   col=mix(col,vec3(dot(col,vec3(.3,.59,.11)))*vec3(.8,.9,1.06),un*.6)*(1.-.42*un);
@@ -145,6 +147,8 @@ void main(){
   float fg=uFog*(.2+fo*.9)*exp(-max(vW.z,0.)*.7)*(1.-inn*.85)*mix(.18,1.,smoothstep(3.,14.,dist)); fg=clamp(fg+smoothstep(15.,34.,dist)*min(1.,uFog*1.6+.25)*(1.-inn*.5),0.,.94);
   col=mix(col,uFogCol+L*uFogCol*.35,fg);
   col*=1.18; col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
+  // 불투명한 면의 알파에는 번질 만큼의 세기를 적는다 (등, 불꽃, 젖은 반사)
+  if(uKind!=5) alpha=m==12?1.:clamp(dot(S,vec3(.33))*.5-.05,0.,.5);
   o=vec4(pow(clamp(col,0.,1.),vec3(.4545)),alpha);
 }`;
 
@@ -154,8 +158,11 @@ void main(){ vC=aCol; gl_Position=uVP*vec4(aPos,1.); gl_PointSize=max(1.,aSize*u
 export const FS_FLAT = HEAD + `in vec4 vC; uniform int uPt; out vec4 o; void main(){ float a=vC.a; if(uPt==1){ float r=length(gl_PointCoord-.5)*2.; a*=smoothstep(1.,.35,r); } if(a<.004) discard; o=vec4(vC.rgb,a); }`;
 
 export const VS_POST = HEAD + 'out vec2 uv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=vec4(p*2.-1.,0.,1.); }';
-/** 1/4 크기에서 밝은 곳만 남긴다 */
-export const FS_BRIGHT = HEAD + 'in vec2 uv; out vec4 o; uniform sampler2D uTex; void main(){ vec2 t=1./vec2(textureSize(uTex,0)); vec3 c=(texture(uTex,uv+t).rgb+texture(uTex,uv-t).rgb+texture(uTex,uv+vec2(t.x,-t.y)).rgb+texture(uTex,uv+vec2(-t.x,t.y)).rgb)*.25; float l=max(c.r,max(c.g,c.b)); o=vec4(c*smoothstep(.52,.95,l),1.); }';
+/** 라이트 마스크: 위에서 본 동네에 점광원을 더해 그린다 */
+export const VS_LIGHT = HEAD + 'layout(location=0) in vec3 aPos; uniform vec4 uLM; out vec2 p; void main(){ p=aPos.xy; gl_Position=vec4((aPos.xy-uLM.xy)*uLM.z,0.,1.); }';
+export const FS_LIGHT = HEAD + 'in vec2 p; layout(location=0) out vec4 o; layout(location=1) out vec4 o2; uniform vec4 uL, uLM; uniform vec3 uC; void main(){ vec3 l=vec3(uL.xy-p,uL.z-.6); float d=length(l), a=max(0.,1.-d/uL.w); a*=a/uLM.w; float w=dot(uC,vec3(.4,.4,.2))*a; o=vec4(uC*a,1.); o2=vec4((l/d*.5+.5)*w,w); }';
+/** 1/4 크기에서 빛나는 것(장면 알파)만 남긴다 */
+export const FS_BRIGHT = HEAD + 'in vec2 uv; out vec4 o; uniform sampler2D uTex; void main(){ vec2 t=1./vec2(textureSize(uTex,0)); vec4 a=texture(uTex,uv+t),b=texture(uTex,uv-t),c=texture(uTex,uv+vec2(t.x,-t.y)),d=texture(uTex,uv+vec2(-t.x,t.y)); o=vec4((a.rgb*a.a+b.rgb*b.a+c.rgb*c.a+d.rgb*d.a)*.25,1.); }';
 /** 화면 공간 차폐 (높음 전용, 반 해상도) */
 export const FS_AO = HEAD + `
 in vec2 uv; out vec4 o; uniform sampler2D uDepth; uniform vec4 uProj; // near, far, tan, asp
@@ -165,21 +172,21 @@ void main(){ vec3 P=vp(uv), N=normalize(cross(dFdx(P),dFdy(P))); float a=fract(5
   for(int i=0;i<10;i++){ float t=a+float(i)*2.39996, r=R*sqrt((float(i)+.6)/10.); vec3 v=vp(uv+vec2(cos(t)/uProj.w,sin(t))*r)-P; float d=length(v); s+=max(0.,dot(N,v)/max(d,.001)-.12)*smoothstep(.75,.2,d); }
   o=vec4(clamp(1.-s*.22,0.,1.)); }`;
 export const FS_POST = (Q) => HEAD + `#define Q ${Q}
-in vec2 uv; out vec4 o; uniform sampler2D uTex, uBloom, uAo; uniform vec2 uRes; uniform float uTime,uNight,uHurt,uTired,uLow,uFadeK,uRain,uAsp,uFx;
+in vec2 uv; out vec4 o; uniform sampler2D uTex, uBloom, uAo; uniform vec2 uRes; uniform float uTime,uNight,uHurt,uTired,uLow,uFadeK,uRain,uAsp,uFx,uSat; uniform vec3 uLift,uGam,uGain;
 float h(vec2 p){ return fract(52.9829189*fract(dot(p+fract(uTime*7.13)*vec2(47.,17.),vec2(.06711056,.00583715)))); }
 void main(){
   vec2 c=uv-.5; vec3 col=texture(uTex,uv).rgb;
 #if Q>0
   if(uFx>.5){ vec2 t=1./uRes; vec3 n=texture(uTex,uv+vec2(t.x,0.)).rgb+texture(uTex,uv-vec2(t.x,0.)).rgb+texture(uTex,uv+vec2(0.,t.y)).rgb+texture(uTex,uv-vec2(0.,t.y)).rgb; col=max(col+clamp((col*4.-n)*.11,-.06,.06),0.); // 약한 선명도
-    vec3 bl=textureLod(uBloom,uv,0.).rgb*.3+textureLod(uBloom,uv,2.).rgb*.35+textureLod(uBloom,uv,3.6).rgb*.5; col=1.-(1.-col)*(1.-min(bl*.55,.9)); }
+    vec3 bl=textureLod(uBloom,uv,0.).rgb*.3+textureLod(uBloom,uv,2.).rgb*.35+textureLod(uBloom,uv,3.6).rgb*.5; col=1.-(1.-col)*(1.-min(bl*.8,.9)); }
   if(uHurt>.01){ vec2 k=c*dot(c,c)*uHurt*.02; col.r=texture(uTex,uv+k).r; col.b=texture(uTex,uv-k).b; }
 #endif
 #if Q>1
   if(uFx>.5){ vec2 t=2./uRes; float a=0.; for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++) a+=texture(uAo,uv+(vec2(x,y)-.5)*t).r; col*=mix(vec3(1.),vec3(a/16.),.85); }
 #endif
-  // 색 보정: 어두운 곳은 차갑게, 밝은 곳은 바랜 황색으로, 대비는 S자로
-  float g=dot(col,vec3(.3,.59,.11)); col=mix(vec3(g),col,.8-uLow*.45);
-  col*=mix(mix(vec3(.88,.98,1.06),vec3(1.03,1.,.94),smoothstep(.1,.65,g)),mix(vec3(.88,.98,1.1),vec3(1.05,1.,.92),smoothstep(.12,.55,g)),uNight);
+  // 색 보정: lift/gamma/gain. 장소와 시각에 따라 render.js가 섞어 준다. 대비는 S자로
+  float g=dot(col,vec3(.3,.59,.11)); col=mix(vec3(g),col,uSat*(1.-uLow*.55));
+  col=pow(max(col*uGain+uLift*(1.-col),0.),1./uGam);
   col=mix(col,col*col*(3.-2.*col),.38);
   vec2 v=c*vec2(mix(1.,uAsp,.35),1.); float r=length(v);
   col*=1.-smoothstep(.3,.98,r)*mix(.6,.74,uNight); col*=1.-uTired*smoothstep(.42-.2*uTired,.72-.2*uTired,r)*.93;
