@@ -82,7 +82,7 @@ function furniture(m, f, r) {
   const base = f.b >= 0 ? 0.06 : 0.02;
   m.at(f.cx, f.cy, base, [0, -Math.PI / 2, Math.PI, Math.PI / 2][rot]);
   const x0 = -w / 2, x1 = w / 2, y0 = -d / 2, y1 = d / 2;
-  const goods = (z, n, tall, dep = 0.75) => { for (let i = 0; i < n; i++) if (r() < 0.72) { const gx = lerp(x0 + 0.08, x1 - 0.18, i / (n - 1 || 1)), t = r(); const col = r.pick([c(0.42, 0.13, 0.09), c(0.45, 0.34, 0.1), c(0.12, 0.24, 0.34), c(0.16, 0.3, 0.16), c(0.48, 0.46, 0.4), c(0.3, 0.14, 0.24)]); if (t < 0.4) m.cyl([gx, y1 * dep - 0.1, z], [gx, y1 * dep - 0.1, z + tall * 0.7], 0.05, 0.05, col, M.goods, 7); else m.box(gx - 0.07, y1 * dep - 0.2, z, gx + 0.07, y1 * dep - 0.04, z + tall * r.range(0.6, 1), col, M.goods, 0.012); } };
+  const goods = (z, n, tall, dep = 0.75) => { for (let i = 0; i < n; i++) if (r() < 0.58) { const gx = lerp(x0 + 0.08, x1 - 0.18, i / (n - 1 || 1)), t = r(); const col = r.pick([c(0.26, 0.09, 0.065), c(0.3, 0.23, 0.1), c(0.1, 0.15, 0.2), c(0.12, 0.18, 0.11), c(0.36, 0.33, 0.27), c(0.33, 0.25, 0.16), c(0.3, 0.23, 0.15)]); if (t < 0.4) m.cyl([gx, y1 * dep - 0.1, z], [gx, y1 * dep - 0.1, z + tall * 0.7], 0.05, 0.05, col, M.goods, 7); else m.box(gx - 0.07, y1 * dep - 0.2, z, gx + 0.07, y1 * dep - 0.04, z + tall * r.range(0.6, 1), col, M.goods, 0.012); } };
   switch (f.kind) {
     case 'fridge': m.box(x0, y0, 0, x1, y1 - 0.06, h, WHITE, M.metal, 0.04).box(x0, y1 - 0.06, 0.05, x1, y1, 1.1, c(0.55, 0.55, 0.52), M.metal, 0.02).box(x0, y1 - 0.06, 1.13, x1, y1, h, c(0.55, 0.55, 0.52), M.metal, 0.02).box(x1 - 0.14, y1, 0.7, x1 - 0.1, y1 + 0.03, 1.05, STEEL, M.metal).box(x1 - 0.14, y1, 1.2, x1 - 0.1, y1 + 0.03, 1.5, STEEL, M.metal); break;
     case 'counter': case 'sink': case 'stove': {
@@ -147,7 +147,10 @@ function car(m, f, r) {
   for (const s of [-1, 1]) { m.cyl([-0.42, s * 0.8, 0.85], [-0.42, s * 0.62, roof - 0.03], 0.035, 0.03, col, mt, 6); m.cyl([1.12, s * 0.7, 0.84], [0.4, s * 0.58, roof - 0.05], 0.035, 0.03, col, mt, 6); m.cyl([van ? -1.95 : -1.7, s * 0.7, 0.86], [van ? -1.88 : -1.12, s * 0.57, roof - 0.05], 0.04, 0.035, col, mt, 6); }
   for (const x of [-1.32, 1.34]) for (const s of [-1, 1]) { const flat = r() < 0.4 ? 0.05 : 0; m.cyl([x, s * 0.72, 0.31 - flat], [x, s * 0.93, 0.31 - flat], 0.31, 0.3, c(0.035, 0.035, 0.035), M.plain, 16); if (!f.burnt) m.cyl([x, s * 0.925, 0.31 - flat], [x, s * 0.94, 0.31 - flat], 0.17, 0.16, STEEL, M.metal, 10); }
   if (!f.burnt) for (const s of [-1, 1]) { m.ball(2.06, s * 0.55, 0.6, 0.05, 0.14, 0.07, c(0.5, 0.5, 0.45), M.glass, 8); m.ball(-2.1, s * 0.58, 0.68, 0.04, 0.12, 0.07, c(0.32, 0.03, 0.02), M.glass, 8); m.box(-0.15, s * 0.905 - 0.01, 0.72, 0.02, s * 0.905 + 0.015, 0.75, BLACK); m.ball(0.75, s * 0.98, 0.93, 0.07, 0.09, 0.06, col, mt, 6); }
-  m.box(2.08, -0.26, 0.4, 2.15, 0.26, 0.5, c(0.55, 0.55, 0.5));
+  // 문틈, 몰딩, 범퍼, 그릴, 배기관
+  for (const s of [-1, 1]) { const y = s * 0.905; for (const x of [-0.98, -0.2, 0.62]) m.box(x - 0.008, y - 0.02, 0.32, x + 0.008, y + 0.012, 0.84, BLACK); m.box(-1.0, y - 0.02, 0.5, 0.64, y + 0.02, 0.54, c(0.07, 0.07, 0.07), M.plain, 0.008); m.box(-0.95, y - 0.03, 0.2, 0.9, y - 0.005, 0.27, BLACK); for (const x of [-1.32, 1.34]) m.cyl([x, s * 0.84, 0.33], [x, s * 0.9 + 0.004 * s, 0.33], 0.385, 0.385, c(0.03, 0.03, 0.03), M.plain, 18); }
+  for (const s of [-1, 1]) m.box(s * 2.1 - 0.06, -0.74, 0.3, s * 2.1 + 0.06, 0.74, 0.42, c(0.085, 0.085, 0.085), M.plain, 0.03); m.box(2.07, -0.42, 0.5, 2.115, 0.42, 0.62, BLACK, M.plain, 0.01); m.cyl([-2.2, -0.5, 0.25], [-1.9, -0.5, 0.25], 0.03, 0.03, STEEL, M.metal, 8);
+  m.box(2.13, -0.22, 0.31, 2.17, 0.22, 0.41, c(0.38, 0.38, 0.35)).box(-2.17, -0.22, 0.31, -2.13, 0.22, 0.41, c(0.38, 0.38, 0.35));
 }
 
 function tree(m, t, r) {
@@ -172,7 +175,7 @@ function tree(m, t, r) {
 const EXT = { brick: M.brick, siding: M.siding, plaster: M.plaster, tilewall: M.tile, metal: M.metal };
 export const WALL_H = 2.7;
 function building(world, b, r) {
-  const m = new Mesh(), roof = new Mesh(), t = 0.08, zf = 0.06, H2 = WALL_H;
+  const m = new Mesh(), roof = new Mesh(), inside = new Mesh(), t = 0.08, zf = 0.06, H2 = WALL_H;
   const ext = EXT[b.ext], ec = b.tint, ic = b.type === 'house' ? r.pick([c(0.44, 0.4, 0.32), c(0.38, 0.41, 0.36), c(0.43, 0.38, 0.35)]) : c(0.46, 0.47, 0.44);
   for (const [x0, y0, x1, y1, k] of b.floors) { m.indoor = 1; const col = { wood: c(0.27, 0.18, 0.11), tile: c(0.4, 0.4, 0.37), concrete: c(0.3, 0.3, 0.29) }[k]; m.quad([b.x + x0, b.y + y0, zf], [b.x + x1, b.y + y0, zf], [b.x + x1, b.y + y1, zf], [b.x + x0, b.y + y1, zf], [0, 0, 1], col, M[k]); }
   m.indoor = 0; m.box(b.x - 0.14, b.y - 0.14, 0, b.x + b.w + 0.14, b.y + b.h + 0.14, 0.05, c(0.26, 0.26, 0.25), M.concrete);
@@ -225,7 +228,7 @@ function building(world, b, r) {
     const nn = e ? [1, 0, 0] : [0, 1, 0], uv = (u, v) => [u, (b.sign + 1 - v) / 8, 0], tri = (...q) => { for (const [u, v] of q) m.vert(V(u, v), nn, uv(u, v), M.sign); };
     m.indoor = 0; m.m = ident(); tri([0, 0], [1, 0], [1, 1]); tri([0, 0], [1, 1], [0, 1]);
   }
-  return { m, roof };
+  return { m, roof, inside };
 }
 
 /** 모든 정적 형상. 반환: { ground, chunks:[{x,y,mesh}], buildings:[{walls,roof}] } */
@@ -246,7 +249,7 @@ export function buildWorldMeshes(world) {
   flat(59.4, 63.5, 63.8, 76.4, 0.008, c(0.17, 0.165, 0.155), M.asphalt); flat(63.8, 73.1, 74.4, 76.4, 0.008, c(0.17, 0.165, 0.155), M.asphalt);
 
   const buildings = world.buildings.map((b) => building(world, b, r));
-  for (const f of world.furniture) { const m = f.b >= 0 ? buildings[f.b].m : chunk(f.cx, f.cy); m.indoor = f.b >= 0 ? 1 : 0; furniture(m, f, r); m.m = ident(); m.indoor = 0; }
+  for (const f of world.furniture) { const m = f.b >= 0 ? buildings[f.b].inside : chunk(f.cx, f.cy); m.indoor = f.b >= 0 ? 1 : 0; furniture(m, f, r); m.m = ident(); m.indoor = 0; }
   for (const t of world.trees) tree(chunk(t.x, t.y), t, r);
   for (const l of world.lamps) { const m = chunk(l.x, l.y).at(l.x, l.y, 0), pc = c(0.17, 0.18, 0.18); m.cyl([0, 0, 0], [0, 0, 0.5], 0.09, 0.07, pc, M.metal, 8).cyl([0, 0, 0.5], [0, 0, 4.7], 0.055, 0.04, pc, M.metal, 7).cyl([0, 0, 4.65], [l.dx * 1.2, l.dy * 1.2, 4.95], 0.035, 0.03, pc, M.metal, 6).box(l.dx * 1.25 - 0.18, l.dy * 1.25 - 0.18, 4.86, l.dx * 1.25 + 0.18, l.dy * 1.25 + 0.18, 4.97, pc, M.metal, 0.03); }
   // 전봇대와 처진 전선
@@ -264,9 +267,25 @@ export function buildWorldMeshes(world) {
     const x = r.range(1, W - 1), y = r.range(1, H - 1); if (world.buildingAt(x, y) >= 0) continue; const m = grass(x, y).at(x, y, 0.075, r() * 6), k = r();
     if (k < 0.62) { const g = r.range(0.6, 1.3); m.quad([-0.06, -0.03, 0.01], [0.05, -0.05, 0.02], [0.07, 0.04, 0.005], [-0.03, 0.05, 0.025], [0, 0, 1], c(0.26 * g, 0.14 * g, 0.05 * g), M.leaf); } else if (k < 0.78) m.quad([-0.12, -0.16, 0.01], [0.1, -0.15, 0.03], [0.12, 0.16, 0.005], [-0.1, 0.14, 0.02], [0, 0, 1], c(0.5, 0.48, 0.42), M.plain); else if (k < 0.93) m.ball(0, 0, 0, r.range(0.04, 0.12), r.range(0.04, 0.1), 0.05, c(0.24, 0.23, 0.21), M.concrete, 6); else m.cyl([-0.08, 0, -0.03], [0.08, 0, -0.03], 0.035, 0.035, c(0.3, 0.12, 0.1), M.metal, 6);
   }
+  // 잡동사니: 깨진 유리, 돌무더기, 쓰레기봉투, 상자, 폐타이어, 벽 밑 잡초. 밟고 지나갈 만큼 낮아 충돌은 없다
+  const q = rng(90210), free = (x, y) => x > 1 && y > 1 && x < W - 1 && y < H - 1 && world.buildingAt(x, y) < 0 && !world.doors.some((d) => Math.hypot(d.cx - x, d.cy - y) < 1.6);
+  const rubble = (m, x, y, n, sp, z = 0.02) => { for (let i = 0; i < n; i++) { const a = q() * TAU, d = q() * q() * sp, s = q.range(0.03, 0.11); m.at(x + Math.cos(a) * d, y + Math.sin(a) * d, z, q() * 6, q.range(-0.4, 0.4), q.range(-0.4, 0.4)).box(-s, -s * 0.7, -s * 0.3, s, s * 0.7, s * 0.6, q.pick([c(0.27, 0.26, 0.24), c(0.25, 0.14, 0.1), c(0.2, 0.19, 0.18)]), M.concrete, s * 0.25); } };
+  const glass = (m, x, y, n, sp, z = 0.03) => { for (let i = 0; i < n; i++) { const a = q() * TAU, d = q() * sp, s = q.range(0.02, 0.07); m.at(x + Math.cos(a) * d, y + Math.sin(a) * d, z, q() * 6).tri([0, 0, 0], [s, 0.2 * s, 0.004], [0.3 * s, s, 0], [0, 0, 1], [0.1, 0, 1], [0, 0.1, 1], c(0.32, 0.38, 0.38), M.glass); } };
+  const weed = (x, y, s) => { const m = grass(x, y).at(x, y, 0, q() * 6), g = q.range(0.6, 1.1), col = q() < 0.55 ? c(0.1 * g, 0.115 * g, 0.045 * g) : c(0.19 * g, 0.15 * g, 0.075 * g); for (let i = 0; i < 7; i++) { const a = i * 0.93 + q(), px = -Math.sin(a) * 0.012, py = Math.cos(a) * 0.012, l = s * q.range(0.6, 1.2), lx = Math.cos(a) * l * 0.55, ly = Math.sin(a) * l * 0.55; m.tri([-px, -py, 0], [px, py, 0], [lx, ly, l], [0, 0, 1], [0, 0, 1], [0, 0, 1], col, M.leaf); } };
+  for (const b of world.buildings) { for (let i = 0; i < (b.w + b.h) * 5; i++) { const t = q(), s = Math.floor(q() * 4), o = q.range(0.18, 0.5), x = s < 2 ? b.x + t * b.w : s === 2 ? b.x - o : b.x + b.w + o, y = s >= 2 ? b.y + t * b.h : s === 0 ? b.y - o : b.y + b.h + o; if (free(x, y) && !world.isRoad(x, y)) weed(x, y, q.range(0.12, 0.42)); } }
+  for (const [d, a, b0, b1] of world.fences) for (let i = b0; i < b1; i += 0.22) { const o = q.pick([-1, 1]) * q.range(0.12, 0.4); if (d === 'h') weed(i, a + o, q.range(0.15, 0.5)); else weed(a + o, i, q.range(0.15, 0.5)); }
+  for (const a of ROADS) for (let i = 1; i < W - 1; i += 0.34) { if (world.isRoad(i, 0)) continue; for (const o of [-1.62, ROAD_W + 1.62]) if (q() < 0.62) { if (free(i, a + o)) weed(i, a + o + q.range(-0.12, 0.12), q.range(0.08, 0.3)); if (free(a + o, i)) weed(a + o + q.range(-0.12, 0.12), i, q.range(0.08, 0.3)); } }
+  for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) for (const [arr, h] of [[world.wallN, 1], [world.wallW, 0]]) if (arr[world.e(x, y)] === WINDOW) { const gx = h ? x + 0.5 : x, gy = h ? y : y + 0.5; for (const s of [-0.5, 0.5]) { const px = h ? gx : gx + s, py = h ? gy + s : gy, b = world.buildingAt(px, py), m = b >= 0 ? buildings[b].inside : grass(px, py); m.indoor = b >= 0 ? 1 : 0; glass(m, px, py, 9, 0.42, b >= 0 ? 0.068 : 0.03); m.m = ident(); m.indoor = 0; } }
+  for (let i = 0; i < 230; i++) { const x = q.range(2, W - 2), y = q.range(2, H - 2); if (!free(x, y) || world.blocked[(y | 0) * W + (x | 0)]) continue; const m = chunk(x, y), k = q(), road = world.isRoad(x, y); if (road && k > 0.6) continue;
+    if (k < 0.45) rubble(m, x, y, 9, 0.8); else if (k < 0.62) glass(m, x, y, 14, 0.6); else if (k < 0.76) { m.at(x, y, 0, q() * 6); for (let j = 0; j < 2 + (i % 2); j++) m.ball(j * 0.34, q.range(-0.1, 0.1), 0.13, 0.22, 0.2, 0.17, c(0.045, 0.047, 0.05), M.plain, 9); } else if (k < 0.9) { m.at(x, y, 0, q() * 6).box(-0.24, -0.18, 0, 0.24, 0.18, 0.26, c(0.31, 0.23, 0.14), M.plain, 0.012).box(-0.24, -0.4, 0.24, 0.24, -0.18, 0.255, c(0.29, 0.21, 0.13), M.plain); } else { m.at(x, y, 0.09, q() * 6); for (let j = 0; j < 14; j++) { const a = (j / 14) * TAU, b = ((j + 1) / 14) * TAU; m.cyl([Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0], [Math.cos(b) * 0.24, Math.sin(b) * 0.24, 0], 0.085, 0.085, c(0.035, 0.035, 0.036), M.plain, 7, false); } }
+    m.m = ident(); }
+  // 실내: 깔개와 흩어진 종이·부스러기
+  for (const f of world.furniture) if (f.b >= 0 && (f.kind === 'sofa' || f.kind === 'bed') && q() < 0.8) { const fr = [[0, 1], [1, 0], [0, -1], [-1, 0]][f.rot], b = world.buildings[f.b], m = buildings[f.b].inside, cx = f.cx + fr[0] * (f.kind === 'bed' ? 0.3 : 1.2) + (f.kind === 'bed' ? fr[1] * 1.1 : 0), cy = f.cy + fr[1] * (f.kind === 'bed' ? 0.3 : 1.2) + (f.kind === 'bed' ? fr[0] * 1.1 : 0), hw = 0.62, x0 = Math.max(b.x + 0.12, cx - hw * (fr[0] ? 0.8 : 1.4)), x1 = Math.min(b.x + b.w - 0.12, cx + hw * (fr[0] ? 0.8 : 1.4)), y0 = Math.max(b.y + 0.12, cy - hw * (fr[1] ? 0.8 : 1.4)), y1 = Math.min(b.y + b.h - 0.12, cy + hw * (fr[1] ? 0.8 : 1.4)); let clear = x1 - x0 > 0.6 && y1 - y0 > 0.6; for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) { if (x > x0 && world.wallW[world.e(x, y)]) clear = false; if (y > y0 && world.wallN[world.e(x, y)]) clear = false; } if (!clear) continue;
+    const rc = q.pick([c(0.24, 0.09, 0.075), c(0.11, 0.13, 0.16), c(0.2, 0.17, 0.11)]); m.indoor = 1; const fl = (i, z, col) => m.quad([x0 + i, y0 + i, z], [x1 - i, y0 + i, z], [x1 - i, y1 - i, z], [x0 + i, y1 - i, z], [0, 0, 1], col, M.fabric); fl(0, 0.066, rc); fl(0.09, 0.0675, rc.map((v) => v * 1.7)); fl(0.13, 0.069, rc.map((v) => v * 0.9)); m.indoor = 0; }
+  for (const b of world.buildings) { const m = buildings[b.i].inside; m.indoor = 1; for (let i = 0; i < b.w * b.h * 0.5; i++) { const x = b.x + q.range(0.25, b.w - 0.25), y = b.y + q.range(0.25, b.h - 0.25); if (world.blocked[(y | 0) * W + (x | 0)]) continue; const k = q(); if (k < 0.45) { const g = q.range(0.5, 1); m.at(x, y, 0.066, q() * 6).quad([-0.1, -0.14, 0], [0.1, -0.14, 0.012], [0.1, 0.14, 0], [-0.1, 0.14, 0.01], [0, 0, 1], c(0.4 * g, 0.38 * g, 0.32 * g), M.plain); } else if (k < 0.8) rubble(m, x, y, 5, 0.35, 0.07); else m.at(x, y, 0.1, q() * 6).cyl([-0.06, 0, 0], [0.06, 0, 0], 0.035, 0.035, c(0.2, 0.17, 0.13), M.metal, 8); } m.m = ident(); m.indoor = 0; }
   // 놀이터: 미끄럼틀과 그네
   { const m = chunk(18, 62).at(24, 63, 0); const s = c(0.33, 0.13, 0.08), b = c(0.16, 0.24, 0.3); for (const x of [0, 1]) for (const y of [0, 1]) m.cyl([x, y, 0], [x, y, 2.2], 0.04, 0.04, b, M.metal, 6); m.box(0, 0, 1.25, 1, 1, 1.32, STEEL, M.metal); m.quad([1, 0.15, 1.3], [1, 0.85, 1.3], [3.1, 0.85, 0.15], [3.1, 0.15, 0.15], [0.5, 0, 0.86], s, M.metal); world.solid(24, 63, 25, 64); world.blocked[63 * W + 24] = 1; m.at(18, 68, 0); for (const x of [0, 3]) { m.cyl([x, -0.6, 0], [x, 0, 2.2], 0.04, 0.04, b, M.metal, 6).cyl([x, 0.6, 0], [x, 0, 2.2], 0.04, 0.04, b, M.metal, 6); } m.cyl([0, 0, 2.2], [3, 0, 2.2], 0.04, 0.04, b, M.metal, 6); for (const x of [0.9, 2.1]) { for (const o of [-0.2, 0.2]) m.cyl([x + o, 0, 2.2], [x + o, 0.1, 0.5], 0.01, 0.01, STEEL, M.metal, 4); m.box(x - 0.25, 0, 0.46, x + 0.25, 0.2, 0.5, BLACK); } }
-  return { ground, chunks: [...chunks.values()], buildings: buildings.map((b) => ({ walls: b.m, roof: b.roof })) };
+  return { ground, chunks: [...chunks.values()], buildings: buildings.map((b) => ({ walls: b.m, roof: b.roof, inside: b.inside })) };
 }
 
 // ── 움직이는 물건 ──

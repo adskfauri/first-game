@@ -46,10 +46,22 @@ npm run test:e2e     # 헤드리스 Chromium 통합 테스트 (playwright가 있
 | `public/js/game.js` | 규칙 전체 (DOM·WebGL 없음) |
 | `public/js/longplay.js` | 목표 체인·날짜별 사건·재보급·시설·노하우 |
 | `public/js/mesh.js`, `human.js` | 건물·소품·인물 형상 |
-| `public/js/render.js`, `shaders.js` | WebGL2 렌더링 |
+| `public/js/render.js`, `shaders.js` | WebGL2 렌더링, 조명, 후처리 |
+| `public/js/materials.js` | 시작할 때 GPU로 굽는 재질 14종, 동네 땅 지도 |
 | `public/js/ui.js`, `input.js`, `audio.js`, `main.js` | 화면·입력·소리·루프와 저장 |
 
 주소에 `?test`를 붙이면 테스트용 `window.__t`가 열립니다. `?q=low|mid|high`로 그래픽 품질을 정할 수 있습니다.
+
+## 그래픽 품질
+
+일시정지 메뉴에서 바꿉니다. 터치 기기의 기본값은 보통입니다. 프레임이 떨어지면 후처리를 먼저 끄고, 그래도 느리면 해상도를 낮춥니다.
+
+| | 낮음 | 보통 | 높음 |
+|---|---|---|---|
+| 재질 해상도 | 256 | 512 | 512 |
+| 빛 번짐·선명도 | 없음 | 있음 | 있음 |
+| 구석 그늘(SSAO) | 없음 | 없음 | 있음 |
+| 그림자 지도 | 1024 | 1536 | 2048 |
 
 ## 배포 (Cloudflare Workers Builds)
 

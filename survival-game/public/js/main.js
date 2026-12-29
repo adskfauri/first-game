@@ -73,7 +73,7 @@ function loop(now) {
     const inp = input.read(game, renderer, dt); if (ui.panel) { inp.attack = false; } for (let left = clamp(raw, 0.001, 0.25); left > 0.0005 && game; left -= 0.05) game.tick(Math.min(left, 0.05), inp); audio.update(game); ui.hud(game, renderer, dt); if (ui.panel && (uiT -= dt) < 0) { uiT = 0.5; const l = ui.loot; if (l && Math.hypot(l.x - game.p.x, l.y - game.p.y) > 3.2) ui.close(); }
     if ((saveT -= dt) < 0) save();
     // 느린 기기에서는 해상도를 스스로 낮춘다
-    if (raw > 0.03 && raw < 0.5) slow++; else fast++; if (slow + fast > 90) { if (slow > 60 && renderer.scale > 0.55) { renderer.scale *= 0.82; resize(); } slow = fast = 0; }
+    if (raw > 0.03 && raw < 0.5) slow++; else fast++; if (slow + fast > 90) { if (slow > 60) { if (renderer.fx) renderer.fx = false; else if (renderer.scale > 0.55) { renderer.scale *= 0.82; resize(); } } slow = fast = 0; }
   }
   // 멈춘 동안에는 바뀔 때만 다시 그려 배터리를 아낀다
   if (state === 'pause') { if (!dirty) return; dirty = false; }
