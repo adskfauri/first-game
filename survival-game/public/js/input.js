@@ -5,7 +5,7 @@ export class Input {
     this.setTouch(this.touch);
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input')) return; if (e.code === 'Tab' || (e.code === 'Space' && this.enabled)) e.preventDefault(); if (e.repeat) return; this.setTouch(false); this.keys.add(e.code); act('any');
-      const m = { KeyE: 'interact', KeyF: 'flash', KeyI: 'bag', Tab: 'bag', KeyR: 'reload', KeyB: 'board', Space: 'shove', Escape: 'pause', KeyM: 'map', KeyC: 'sneak', Digit1: 'hot0', Digit2: 'hot1', Digit3: 'hot2', Digit4: 'hot3', Digit5: 'hot4' }[e.code]; if (m && !e.ctrlKey && !e.metaKey) act(m);
+      const m = { KeyE: 'interact', KeyF: 'flash', KeyI: 'bag', Tab: 'bag', KeyR: 'reload', KeyB: 'board', Space: 'shove', Escape: 'esc', KeyM: 'map', KeyC: 'sneak', Digit1: 'hot0', Digit2: 'hot1', Digit3: 'hot2', Digit4: 'hot3', Digit5: 'hot4' }[e.code]; if (m && !e.ctrlKey && !e.metaKey) act(m);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.reset());
     canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.on = true; } });
@@ -13,11 +13,11 @@ export class Input {
     addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.mouse.down = false; }); canvas.addEventListener('contextmenu', (e) => e.preventDefault()); canvas.addEventListener('wheel', (e) => act('zoom', e.deltaY), { passive: true });
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.setTouch(true); act('any'); }, { capture: true }); addEventListener('touchend', () => act('any'), { capture: true, passive: true });
     // 조이스틱: 왼쪽 영역 어디든 누른 곳이 중심
-    const zone = root.querySelector('#joy'), base = zone.querySelector('.base'), knob = zone.querySelector('.knob'); const R = 52;
+    const zone = root.querySelector('#joy'), base = zone.querySelector('.base'), knob = zone.querySelector('.knob'); let R = 52, half = 62;
     const move = (e) => { let dx = e.clientX - this.joy.cx, dy = e.clientY - this.joy.cy; const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; } this.joy.x = dx / R; this.joy.y = dy / R; this.joy.m = Math.min(1, l / R); knob.style.transform = `translate(${dx}px,${dy}px)`; };
-    zone.addEventListener('pointerdown', (e) => { if (this.joy.id !== null) return; e.preventDefault(); this.joy.id = e.pointerId; zone.setPointerCapture(e.pointerId); const b = zone.getBoundingClientRect(); this.joy.cx = Math.max(b.left + 62, Math.min(b.right - 62, e.clientX)); this.joy.cy = Math.max(b.top + 62, Math.min(b.bottom - 62, e.clientY)); base.style.left = this.joy.cx - b.left + 'px'; base.style.top = this.joy.cy - b.top + 'px'; zone.classList.add('on'); move(e); });
+    zone.addEventListener('pointerdown', (e) => { if (this.joy.id !== null) return; e.preventDefault(); this.joy.id = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } half = base.offsetWidth / 2 + 4; R = base.offsetWidth * 0.45; const b = zone.getBoundingClientRect(); this.joy.cx = Math.max(b.left + half, Math.min(b.right - half, e.clientX)); this.joy.cy = Math.max(b.top + half, Math.min(b.bottom - half, e.clientY)); base.style.left = this.joy.cx - b.left + 'px'; base.style.top = this.joy.cy - b.top + 'px'; zone.classList.add('on'); move(e); });
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === this.joy.id) move(e); });
-    const end = (e) => { if (e.pointerId !== this.joy.id) return; this.joy = { id: null, x: 0, y: 0, m: 0 }; knob.style.transform = ''; base.style.left = base.style.top = ''; zone.classList.remove('on'); }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(t, end);
+    const end = (e) => { if (e && e.pointerId !== this.joy.id) return; this.joy = { id: null, x: 0, y: 0, m: 0 }; knob.style.transform = ''; base.style.left = base.style.top = ''; zone.classList.remove('on'); }; this.joyEnd = end; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(t, end);
     // 버튼: 누르는 즉시 반응 (원탭)
     for (const b of root.querySelectorAll('[data-act]')) {
       const a = b.dataset.act; b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('down'); try { b.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } if (a === 'attack') { this.atk = true; this.atkT = 0.12; } else if (a === 'run') { this.run = !this.run; b.classList.toggle('lit', this.run); if (this.run) this.setSneak(false); } else act(a); });
@@ -28,7 +28,7 @@ export class Input {
   }
   setTouch(v) { this.touch = v; document.body.classList.toggle('touch', v); }
   setSneak(v) { this.sneak = v; document.querySelector('[data-act=sneak]').classList.toggle('lit', v); if (v) { this.run = false; document.querySelector('[data-act=run]').classList.remove('lit'); } }
-  reset() { this.keys.clear(); this.mouse.down = false; this.atk = false; }
+  reset() { this.keys.clear(); this.mouse.down = false; this.atk = false; this.atkT = 0; this.joyEnd?.(); for (const b of document.querySelectorAll('#btns .down')) b.classList.remove('down'); }
   /** 게임이 읽을 입력. 이동은 화면 기준을 월드 축(대각)으로 돌린다 */
   read(game, renderer, dt) {
     const k = this.keys; let sx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), sy = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0); const l = Math.hypot(sx, sy); if (l > 1) { sx /= l; sy /= l; }

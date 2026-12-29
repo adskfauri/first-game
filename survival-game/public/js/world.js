@@ -216,6 +216,7 @@ export class World {
     for (let j = Math.floor(y0 - 0.5); j <= y1 + 0.5; j++) for (let i = Math.floor(x0 - 0.5); i <= x1 + 0.5; i++) if (this.inside(i, j)) this.buckets[j * W + i].push(s);
     return s;
   }
+  unsolid(s) { for (const b of this.buckets) { const i = b.indexOf(s); if (i >= 0) b.splice(i, 1); } }
   addFurn(kind, x, y, rot, b, extra = {}) {
     const [fw, fd, fh, name, table, time] = FURN[kind];
     const w = rot % 2 ? fd : fw, d = rot % 2 ? fw : fd;
