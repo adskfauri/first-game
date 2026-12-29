@@ -25,7 +25,7 @@
     <div id="moodles"></div>
   </div>
   <div id="right">
-    <div id="clockbox"><b id="clock">1일차 08:00</b><span id="kills">처치 0</span><button type="button" data-act="pause" aria-label="일시정지"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
+    <div id="clockbox"><i id="sky"></i><b id="clock">1일차 08:00</b><span id="kills">처치 0</span><button type="button" data-act="pause" aria-label="일시정지"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
     <div id="weapon"><b id="wname">맨손</b><span id="wammo"></span></div>
     <div id="batt" hidden><span>배터리</span><div><i></i></div></div>
   </div>
@@ -71,14 +71,15 @@
       <button type="button" id="sound">소리 켜짐</button>
     </div>
     <p class="hint">소리 설정은 이 기기에 저장되어 다음에도 그대로 유지됩니다. 화면을 끄거나 다른 앱으로 가면 저장하고 멈춥니다.</p>
-    <div class="info">
-      <section class="pc"><h2>조작</h2><dl>
+    <div class="info" data-show="how">
+      <nav><button type="button" data-info="how" aria-pressed="true">조작</button><button type="button" data-info="tip" aria-pressed="false">살아남는 법</button><button type="button" data-info="rec" aria-pressed="false">사망 기록</button></nav>
+      <section class="pc" data-for="how"><h2>조작</h2><dl>
         <dt>WASD</dt><dd>이동</dd><dt>Shift</dt><dd>달리기 (시끄럽다)</dd><dt>C</dt><dd>은신 (조용하다)</dd><dt>마우스</dt><dd>조준 · 왼쪽 클릭 공격</dd><dt>Space</dt><dd>밀치기 · 붙잡혔을 때 탈출</dd><dt>E</dt><dd>수색 · 줍기 · 문 · 잠</dd><dt>F / R</dt><dd>손전등 / 재장전</dd><dt>I · Tab / M</dt><dd>가방·제작 / 지도</dd><dt>B</dt><dd>닫힌 문에 판자 박기</dd><dt>1–5</dt><dd>핫바</dd></dl></section>
-      <section class="mo"><h2>조작</h2><dl>
+      <section class="mo" data-for="how"><h2>조작</h2><dl>
         <dt>왼쪽 화면</dt><dd>끌어서 이동, 살짝 끌면 조용히</dd><dt>공격</dt><dd>가까운 적 자동 조준</dd><dt>줍기</dt><dd>수색 · 문 · 잠 (글자를 눌러도 됨)</dd><dt>밀치기</dt><dd>붙잡혔을 때 연타</dd><dt>막기</dt><dd>판자·못이 있고 닫힌 문 앞일 때</dd></dl></section>
-      <section><h2>살아남는 법</h2><ol>
+      <section data-for="tip"><h2>살아남는 법</h2><ol>
         <li>집 안 손전등과 방망이부터 챙긴다.</li><li>바닥에 퍼지는 링이 내 소리가 닿는 범위다.</li><li>편의점은 식량, 약국은 약, 파출소는 총, 철물점은 판자와 못.</li><li>해가 지기 전에 돌아와 문을 막고 침대에서 잔다.</li><li>목표를 달성하면 노하우가 쌓이고, 날이 갈수록 새 사건이 벌어진다.</li></ol></section>
-      <section><h2>사망 기록</h2><ul id="records"></ul></section>
+      <section data-for="rec"><h2>사망 기록</h2><ul id="records"></ul></section>
     </div>
   </div>
 </main>

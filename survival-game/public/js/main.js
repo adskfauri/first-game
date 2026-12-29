@@ -43,7 +43,13 @@ function start(cont) {
 }
 function title() { save(); state = 'title'; input.enabled = false; game = null; bg(); const s = loadable(); $('#continue').hidden = !s; if (s) $('#continue small').textContent = `${Math.floor(s.t / 24) + 1}일차 · 처치 ${s.stats.kills}`; $('#newgame').classList.toggle('main', !s); ui.records(store.get(KEY.rec) ?? []); show('title'); }
 /** 첫 화면 배경: 해 질 녘 집 앞 골목 */
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let back = null; function bg() { back = new Game({ seed: 3 }); back.t = 19.1; back.p.x = 61.5; back.p.y = 80; back.p.a = -2.2; back.p.flash = true; back.rain = 0; for (const z of back.zombies.slice(1, 6)) Object.assign(z, { x: 57 + Math.random() * 8, y: 73 + Math.random() * 5, a: 1.2, st: 'x' }); renderer.cam = { x: 60, y: 77 }; renderer.decal.ver = -1; }
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let back = null; function bg() {
+  // 가로등 아래 혼자 선 사람과 어둠에서 다가오는 놈들
+  back = new Game({ seed: 3 }); const p = back.p, L = back.world.lamps.filter((l) => l.on).sort((a, b) => Math.hypot(a.x - 61, a.y - 80) - Math.hypot(b.x - 61, b.y - 80))[0]; back.t = 19.7; back.rain = 0.35; p.x = L.x + L.dx * 1.9 + L.dy * 0.6; p.y = L.y + L.dy * 1.9 + L.dx * 0.6; p.a = -2.5; p.flash = true; p.inv.push(p.weapon = { id: 'bat', n: 1, dur: 60 });
+  [[-5.2, -1.6], [-4.4, -3.6], [-6.4, -3.4], [-2.6, -5], [-7.4, -0.4], [-4.6, -6], [-8, -5]].forEach(([x, y], i) => { const z = back.zombies[i + 1]; Object.assign(z, { x: p.x + x, y: p.y + y, st: 'x', k: undefined }); z.a = Math.atan2(p.y - z.y, p.x - z.x); back.world.collide(z, 0.5); }); back.zombies = back.zombies.slice(1, 8); renderer.cam = { x: p.x, y: p.y }; renderer.decal.ver = -1;
+}
+/** 첫 화면에서 글자와 메뉴를 피해 인물이 서는 자리(화면 오른쪽 u, 아래쪽 v) */
+function stage() { const a = renderer.w / renderer.h, [u, v] = a < 1 ? [0, renderer.cssW < 480 ? -1.4 : 0.6] : renderer.cssH < 480 ? [5, -1.6] : [5.2, -0.6], r = calm ? 0 : 1; renderer.pan = [u * 0.707 - v * 0.95 + r * Math.sin(back.now * 0.07) * 0.8, -u * 0.707 - v * 0.95 + r * Math.sin(back.now * 0.045 + 1) * 0.6]; }
 function pause(v) {
   if (v && state === 'play' && game && !game.p.dead) { state = 'pause'; input.reset(); ui.close(); save(); audio.suspend(); dirty = true; $('#savedat').textContent = savedAt ? `${game.day}일차 ${Math.floor(game.hour)}시 · ${new Date(savedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}에 저장됨` : '저장할 수 없는 브라우저입니다'; show('pause'); } else if (!v && state === 'pause') { state = 'play'; last = performance.now(); input.reset(); show(null); audio.unlock(); }
 }
@@ -68,7 +74,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) away(
 // ── 루프 ──
 let slow = 0, fast = 0;
 function loop(now) {
-  requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; const dt = clamp(raw, 0.001, 0.05); if (state === 'title' && back) { back.now += dt; back.p.phase = 0; if (!calm) renderer.pan = [Math.sin(back.now * 0.07) * 4.5, Math.sin(back.now * 0.045 + 1) * 3]; for (const z of back.zombies.slice(1, 6)) z.vis = 1; back.reveal = true; try { renderer.frame(back, dt); } catch (e) { crash(e); } return; }
+  requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; const dt = clamp(raw, 0.001, 0.05); if (state === 'title' && back) { back.now += dt; back.p.phase = 0; stage(); for (const z of back.zombies) z.vis = 1; back.reveal = true; try { renderer.frame(back, dt); } catch (e) { crash(e); } return; }
   if (!game) return; if (state === 'play' || (state === 'dead' && game.p.dead)) {
     const inp = input.read(game, renderer, dt); if (ui.panel) { inp.attack = false; } for (let left = clamp(raw, 0.001, 0.25); left > 0.0005 && game; left -= 0.05) game.tick(Math.min(left, 0.05), inp); audio.update(game); ui.hud(game, renderer, dt); if (ui.panel && (uiT -= dt) < 0) { uiT = 0.5; const l = ui.loot; if (l && Math.hypot(l.x - game.p.x, l.y - game.p.y) > 3.2) ui.close(); }
     if ((saveT -= dt) < 0) save();
