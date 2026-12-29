@@ -65,6 +65,24 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   #goal { max-width: calc(100% - 440px - var(--sl) - var(--sr)); } #right { font-size: 12px; } .touch #joy { width: 40%; height: 68%; }
 }
 
+/* ── 태블릿: 흔들리는 차 안에서도 누르기 쉽게 크게 ── */
+.touch #prompt { min-height: 44px; padding: 8px 16px; }
+@media (min-width: 700px) and (min-height: 600px) {
+  .touch #btns { position: absolute; right: 0; bottom: 0; width: 0; height: 0; } .touch #btns button { width: 80px; height: 80px; font-size: 17px; }
+  .touch #btns [data-act=attack] { width: 124px; height: 124px; font-size: 23px; --x: 24px; --y: 36px; } .touch #btns [data-act=interact] { width: 96px; height: 96px; font-size: 20px; --x: 164px; --y: 28px; } .touch #btns [data-act=shove] { width: 88px; height: 88px; font-size: 18px; --x: 140px; --y: 146px; }
+  .touch #btns [data-act=run] { --x: 28px; --y: 176px; } .touch #btns [data-act=flash] { --x: 28px; --y: 272px; } .touch #btns [data-act=sneak] { --x: 130px; --y: 250px; } .touch #btns [data-act=bag] { --x: 28px; --y: 368px; } .touch #btns [data-act=reload] { --x: 246px; --y: 134px; } .touch #btns [data-act=board] { --x: 230px; --y: 238px; }
+  .touch #joy, .touch #joy.on { width: 44%; height: 56%; bottom: 0; } #joy .base { left: calc(132px + var(--sl)); top: calc(100% - 140px - var(--sb)); width: 176px; height: 176px; margin: -88px 0 0 -88px; } #joy .knob { left: 50px; top: 50px; width: 72px; height: 72px; }
+  .touch #hot { bottom: calc(20px + var(--sb)); gap: 8px; } .touch .slot { width: 68px; height: 68px; } .touch .slot span { padding: 12px; } .touch .slot i { font-size: 13px; } .touch .slot b { font-size: 15px; }
+  .touch #status { width: 230px; } .touch .st { height: 22px; font-size: 15px; } .touch .st span { width: 34px; } .touch .st div { height: 9px; } .touch #moodles { position: static; width: 250px; margin-top: 9px; } .touch #moodles div { font-size: 15px; padding: 4px 10px 4px 6px; } .touch #moodles svg { width: 18px; height: 18px; }
+  .touch #right { font-size: 16px; } .touch #clock { font-size: 21px; } .touch #clockbox button { width: 60px; height: 56px; padding: 16px 18px; margin: -6px -6px -6px 0; background: rgba(12, 13, 12, .62); } .touch #clockbox svg { width: 24px; height: 24px; } .touch #batt { font-size: 13px; width: 150px; }
+  .touch #goal { font-size: 16px; padding: 8px 16px; max-width: calc(100% - 580px); } .touch #toasts { top: calc(84px + var(--st)); } .touch #toasts div { font-size: 17px; padding: 8px 18px; } .touch #prompt { min-height: 54px; font-size: 18px; padding: 10px 22px; } .touch #gauge { width: 280px; font-size: 17px; } .touch #gauge div { height: 10px; }
+  .touch #panel header button { min-height: 60px; padding: 0 22px; font-size: 18px; } .touch #panel .box { width: min(760px, 100%); height: min(760px, 100%); } .touch #panel.two .box { width: min(1080px, 100%); } .touch #panel li { min-height: 68px; gap: 10px; } .touch #panel li button:not(.take), .touch #takeall { min-height: 56px; min-width: 76px; font-size: 16px; } .touch .take { min-height: 64px; } .touch .ic { width: 42px; height: 42px; } .touch .tx b { font-size: 17px; } .touch .tx small, .touch #wt, .touch .log { font-size: 14px; } .touch #map { width: min(100%, 660px); }
+  .touch .menu button, .touch .menu label { min-height: 62px; padding: 10px 28px; font-size: 18px; } .touch .menu select { min-height: 48px; font-size: 17px; } .touch .info { font-size: 16px; } .touch #sleeping button { min-height: 62px; padding: 0 36px; font-size: 18px; }
+}
+@media (min-width: 700px) and (min-height: 600px) and (orientation: portrait) {
+  .touch #btns { bottom: 96px; } .touch #joy, .touch #joy.on { bottom: 96px; height: 44%; } .touch #goal { left: auto; right: calc(12px + var(--sr)); top: calc(104px + var(--st)); transform: none; max-width: calc(100% - 300px); } .touch #toasts { top: calc(190px + var(--st)); }
+}
+
 /* ── 패널 ── */
 #panel { position: absolute; left: 0; top: 0; width: 100%; height: var(--vh); display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); padding: calc(10px + var(--st)) calc(10px + var(--sr)) calc(10px + var(--sb)) calc(10px + var(--sl)); }
 #panel .box { width: min(560px, 100%); max-height: 100%; height: min(600px, 100%); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); } #panel.two .box { width: min(860px, 100%); }
@@ -77,14 +95,16 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .ic { width: 34px; height: 34px; flex: none; } .ic svg { width: 100%; height: 100%; display: block; } .tx { flex: 1; min-width: 0; text-align: left; } .tx b { display: block; font-size: 14px; } .tx small { display: block; color: var(--dim); font-size: 12px; line-height: 1.35; } .tx u { text-decoration: none; margin-right: 6px; } .lack { color: #d8705d; }
 #panel li button:not(.take) { min-height: 40px; min-width: 50px; padding: 0 9px; border: 1px solid var(--line); font-size: 13px; background: rgba(217, 212, 197, .07); } #panel li button.sm { font-size: 12px; min-width: 44px; padding: 0 5px; color: var(--dim); } #panel li button.on { color: var(--amber); } #panel li button:disabled { opacity: .4; }
 .take { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; } .take em { font-style: normal; font-size: 12px; color: var(--dim); } .take:hover { background: rgba(217, 212, 197, .07); }
+#panel li.sec { min-height: 44px; font-weight: 700; color: var(--amber); align-items: flex-end; } #panel li.sec small { color: var(--dim); font-weight: 400; } #panel li em { font-style: normal; color: var(--amber); padding-right: 10px; } #panel li.log { min-height: 34px; gap: 12px; font-size: 13px; } .log small { flex: none; width: 76px; color: var(--dim); } [data-tab].dot::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: var(--amber); vertical-align: 6px; }
 #map { align-self: center; width: min(100%, 520px); max-height: calc(100% - 44px); object-fit: contain; }
-@media (max-width: 620px) { #panel.two #cols { flex-direction: column; } #lootbox { border-right: 0; border-bottom: 1px solid var(--line); } }
+@media (max-width: 480px) { #panel header button { padding: 0 11px; } }
+@media (max-width: 720px) { #panel.two #cols { flex-direction: column; } #lootbox { border-right: 0; border-bottom: 1px solid var(--line); } }
 
 /* ── 화면 ── */
 .screen { position: absolute; left: 0; top: 0; width: 100%; height: var(--vh); display: flex; background: linear-gradient(90deg, rgba(7, 8, 8, .93), rgba(7, 8, 8, .6)); padding: calc(20px + var(--st)) calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl)); }
 .inner { margin: auto; width: min(980px, 100%); } .inner.small { width: min(420px, 100%); }
 h1 { font-size: clamp(38px, 8.5vw, 76px); line-height: 1.08; font-weight: 800; letter-spacing: -.03em; color: #e9e3d2; } h1 small { display: block; font-size: .32em; font-weight: 600; letter-spacing: 0; color: var(--amber); margin-bottom: 6px; }
-.lead { margin: 10px 0 20px; color: #b5af9b; font-size: 16px; } h2 { font-size: 15px; margin-bottom: 8px; color: #e9e3d2; }
+.lead { margin: 10px 0 20px; color: #b5af9b; font-size: 16px; } .hint { margin-top: 12px; font-size: 13px; color: var(--dim); } h2 { font-size: 15px; margin-bottom: 8px; color: #e9e3d2; }
 .menu { display: flex; flex-wrap: wrap; gap: 8px; } .menu button, .menu label { min-height: 48px; padding: 8px 20px; border: 1px solid var(--line); background: rgba(20, 22, 21, .82); font-weight: 600; display: flex; align-items: center; gap: 10px; } .menu small { font-weight: 400; opacity: .75; } .menu .main { background: var(--amber); color: #17130a; border-color: transparent; } .menu select { background: #1b1d1c; min-height: 32px; padding: 0 8px; }
 .small .menu { flex-direction: column; } .small .menu > * { justify-content: center; }
 .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 22px 32px; margin-top: 28px; font-size: 14px; color: #bdb7a5; } .info dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; } .info dt { color: var(--ink); font-weight: 600; } .info ol { padding-left: 18px; } .info li { margin-bottom: 4px; }

@@ -286,8 +286,9 @@ export function itemMesh(id) {
     case 'pistol': m.box(-0.05, -0.014, 0.02, 0.17, 0.014, 0.062, g, M.metal, 0.005).box(-0.05, -0.013, -0.1, 0.0, 0.013, 0.03, BLACK, M.plain, 0.005).box(0.0, -0.006, -0.02, 0.05, 0.006, -0.01, g, M.metal); break;
     case 'shotgun': m.cyl([0.05, 0, 0.045], [0.72, 0, 0.045], 0.013, 0.013, g, M.metal, 7).cyl([0.1, 0, 0.018], [0.6, 0, 0.018], 0.013, 0.013, g, M.metal, 7).box(-0.12, -0.02, -0.01, 0.12, 0.02, 0.065, g, M.metal, 0.008).box(-0.42, -0.018, -0.09, -0.1, 0.018, 0.03, wd, M.wood, 0.012).box(0.25, -0.024, -0.005, 0.45, 0.024, 0.035, wd, M.wood, 0.01); break;
     case 'flashlight': m.cyl([-0.09, 0, 0], [0.07, 0, 0], 0.018, 0.018, g, M.metal, 8).cyl([0.07, 0, 0], [0.12, 0, 0], 0.02, 0.03, g, M.metal, 8).cyl([0.12, 0, 0], [0.123, 0, 0], 0.027, 0.027, c(1, 0.95, 0.75), M.emit, 8); break;
+    case 'cache': m.box(-0.45, -0.45, 0, 0.45, 0.45, 0.72, c(0.17, 0.19, 0.12), M.metal, 0.03); for (const s of [-0.3, 0.3]) m.box(s - 0.04, -0.47, 0, s + 0.04, 0.47, 0.75, c(0.09, 0.09, 0.08), M.fabric, 0.01); m.box(-0.2, 0.45, 0.25, 0.2, 0.46, 0.45, c(0.5, 0.47, 0.4), M.plain).cyl([0.3, 0.3, 0.72], [0.3, 0.3, 0.95], 0.03, 0.03, c(0.45, 0.06, 0.04), M.plain, 8); break;
     default: m.box(-0.14, -0.1, 0, 0.14, 0.1, 0.16, c(0.3, 0.26, 0.18), M.fabric, 0.05); // 꾸러미
   }
   return m;
 }
-export const HELD = ['knife', 'hammer', 'baton', 'bat', 'nailbat', 'crowbar', 'axe', 'spear', 'pistol', 'shotgun', 'flashlight'];
+export const HELD = ['knife', 'hammer', 'baton', 'bat', 'nailbat', 'crowbar', 'axe', 'spear', 'pistol', 'shotgun', 'flashlight', 'cache'];

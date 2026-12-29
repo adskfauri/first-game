@@ -11,6 +11,8 @@ export const ITEMS = {
   water: { name: '생수', kind: 'food', w: 0.5, water: 40, gives: 'bottle', icon: 'bottle', c: '#6d9bb0', desc: '깨끗한 물.' },
   soda: { name: '탄산음료', kind: 'food', w: 0.4, water: 22, food: 5, icon: 'soda', c: '#8f3b34', desc: '미지근하다.' },
   energy: { name: '에너지 음료', kind: 'food', w: 0.3, water: 12, fatigue: -22, stamina: 60, icon: 'soda', c: '#4c7a53', desc: '잠시 피로를 잊는다.' },
+  potato: { name: '감자', kind: 'food', w: 0.2, food: 16, water: 2, icon: 'apple', c: '#8f7448', desc: '텃밭에서 거뒀다.' },
+  part: { name: '무전기 부품', kind: 'mat', w: 0.2, icon: 'battery', c: '#57646b', desc: '세 개를 모으면 무전기를 고칠 수 있다.' },
   bottle: { name: '빈 물병', kind: 'mat', w: 0.1, icon: 'bottle', c: '#8b9296', desc: '싱크대에서 채울 수 있다.' },
 
   cloth: { name: '천 조각', kind: 'mat', w: 0.1, icon: 'cloth', c: '#8d8576', desc: '붕대를 만들 수 있다.' },

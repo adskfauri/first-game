@@ -122,16 +122,17 @@ export class Renderer {
       const hidden = inB(z.x, z.y); const roofed = hidden >= 0 && hidden !== g.inB;
       const seen = Math.hypot(z.x - p.x, z.y - p.y) < 1.6 || (!roofed && g.canSee(z.x, z.y)) || g.reveal;
       z.vis = clamp((z.vis ?? 0) + (seen ? dt * 5 : -dt * 2.2), 0, 1); if (z.vis <= 0.01 || !near(z.x, z.y, R)) continue;
-      add({ zombie: true, x: z.x, y: z.y, z: this.floorZ(g, z.x, z.y), a: z.a, phase: z.phase, speed: z.speed, time: g.now, alert: z.st === 'chase' || z.st === 'bash', atk: z.atkT > 0 ? 1 - z.atkT / z.atkW : 0, hurt: z.stun > 0 ? Math.min(1, z.stun * 3) : 0, seed: z.seed }, { v: z.v, colors: zcol(z), blood: 0.12 + (z.seed * 7 % 1) * 0.55, hit: z.hit, fade: z.vis });
+      add({ zombie: true, x: z.x, y: z.y, z: this.floorZ(g, z.x, z.y), a: z.a, phase: z.phase, speed: z.speed, time: g.now, alert: z.st === 'chase' || z.st === 'bash', atk: z.atkT > 0 ? 1 - z.atkT / z.atkW : 0, hurt: z.stun > 0 ? Math.min(1, z.stun * 3) : 0, seed: z.seed, scale: z.k === 'brute' ? 1.22 : 0 }, { v: z.v, colors: zcol(z), blood: 0.12 + (z.seed * 7 % 1) * 0.55, hit: z.hit, fade: z.vis });
     }
-    for (const c of g.corpses) { if (!near(c.x, c.y, R) || (inB(c.x, c.y) >= 0 && inB(c.x, c.y) !== g.inB)) continue; add({ zombie: true, x: c.x, y: c.y, z: this.floorZ(g, c.x, c.y), a: c.a, phase: 0, speed: 0, time: 0, atk: 0, hurt: 0, seed: c.seed, fall: Math.min(1, (g.now - c.t) / 0.55), fallDir: c.dir }, { v: c.v, colors: zcol(c), blood: 0.75, hit: 0, fade: 1 }); }
+    for (const c of g.corpses) { if (!near(c.x, c.y, R) || (inB(c.x, c.y) >= 0 && inB(c.x, c.y) !== g.inB)) continue; add({ zombie: true, x: c.x, y: c.y, z: this.floorZ(g, c.x, c.y), a: c.a, phase: 0, speed: 0, time: 0, atk: 0, hurt: 0, seed: c.seed, fall: Math.min(1, (g.now - c.t) / 0.55), fallDir: c.dir, scale: c.k === 'brute' ? 1.22 : 0 }, { v: c.v, colors: zcol(c), blood: 0.75, hit: 0, fade: 1 }); }
     for (const d of g.drops) if (near(d.x, d.y, R)) { const held = this.items[d.it.id], z = this.floorZ(g, d.x, d.y); models.push({ m: held ?? this.items.pack, mat: held ? trs(d.x, d.y, z + 0.05, Math.PI / 2, 0, d.x * 7) : trs(d.x, d.y, z, 0, 0, d.x * 7), hit: 0.1 + 0.08 * Math.sin(g.now * 4) }); }
+    for (const e of g.events) if (e.box && near(e.x, e.y, R)) models.push({ m: this.items.cache, mat: trs(e.x, e.y, 0, 0, 0, 0), hit: e.box.searched ? 0 : 0.06 + 0.05 * Math.sin(g.now * 3) });
     // 문과 바리케이드
     for (const d of g.world.doors) {
       if (!near(d.cx, d.cy, R + 2) || d.broken) continue;
       const tgt = d.open ? 1 : 0; d.swing += clamp(tgt - d.swing, -dt * 5, dt * 5); d.shake = Math.max(0, d.shake - dt * 4);
       const jit = d.shake ? Math.sin(g.now * 70) * d.shake * 0.05 : 0, base = d.d === 'h' ? 0 : Math.PI / 2, out = d.d === 'h' ? [0, jit] : [jit, 0], inn = inB(d.cx - 0.5, d.cy - 0.5) >= 0 && inB(d.cx, d.cy) >= 0;
-      models.push({ m: this.door, mat: trs(d.x + out[0], d.y + out[1], 0, 0, 0, base + d.swing * 1.45), b: d.b, crack: 1 - d.hp / (d.ext ? 110 : 60), indoor: inn ? 1 : 0.4 });
+      models.push({ m: this.door, mat: trs(d.x + out[0], d.y + out[1], 0, 0, 0, base + d.swing * 1.45), b: d.b, crack: Math.max(0, 1 - d.hp / (d.ext ? 110 : 60)), indoor: inn ? 1 : 0.4 });
       for (let i = 0; i < d.boards; i++) { const s = [0.55, 1.05, 1.5, 0.85][i], crack = i === d.boards - 1 ? g.boardStage(d) / 3 : 0; for (const o of [-0.075, 0.075]) models.push({ m: this.board, mat: trs(d.cx + (d.d === 'h' ? 0 : o) + out[0], d.cy + (d.d === 'h' ? o : 0) + out[1], s + 0.06, 0, [0.07, -0.1, 0.05, 0.16][i], base), b: d.b, crack, indoor: 0.5, hit: d.shake * 0.12 }); }
     }
     return { chars, models };

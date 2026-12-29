@@ -4,7 +4,8 @@ import { clamp } from './util.js';
 export class Audio {
   constructor() { this.ctx = null; this.muted = false; this.pos = { x: 0, y: 0 }; this.last = {}; }
   /** 사용자 입력 안에서 호출한다 (iOS는 전화·잠금 뒤 interrupted가 되므로 매번 확인) */
-  unlock() {
+  unlock(paused) {
+    if (paused) return; // 일시정지 중에는 화면을 눌러도 소리를 되살리지 않는다
     if (!this.ctx) {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
       const c = (this.ctx = new C()); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.8;
@@ -66,6 +67,7 @@ export class Audio {
       case 'alert': this.voice(R(120, 165), 0.75, 0.75, d, R(180, 230), 30); break;
       case 'zattack': this.voice(R(140, 190), 0.45, 0.65, d, 95, 36); break;
       case 'zdie': this.voice(R(110, 130), 0.7, 0.5, d, 45, 18); T(70, 0.2, 0.7, 'sine', 0.35, 38); N(0.12, 0.3, 'lowpass', 600, 1, 0.35); break;
+      case 'alarm': for (let i = 0; i < 12; i++) T(i % 2 ? 760 : 1020, 0.24, 0.22, 'square', i * 0.26); break;
       case 'hurt': this.voice(R(150, 175), 0.32, 0.6, d, 110, 8); T(90, 0.15, 0.7, 'sine', 0, 45); break;
       case 'die': this.voice(150, 1.4, 0.7, d, 60, 9); T(48, 2.6, 0.6, 'sine', 0.3, 26); break;
       case 'horde': for (let i = 0; i < 5; i++) setTimeout(() => this.ctx.state === 'running' && !this.muted && this.voice(R(60, 130), R(1.2, 2.2), 0.55, this.master, R(50, 120), 18), i * 260); break;

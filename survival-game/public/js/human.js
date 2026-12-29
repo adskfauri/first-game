@@ -156,7 +156,7 @@ export function pose(c, out) {
   }
   const f = c.fall ?? 0, e = f * f * (3 - 2 * f);
   if (e > 0) { const fd = c.fallDir ?? -1; arm(1, 0.3 * (1 - e) + 0.4 * Math.sin(sd * 9), 0.6 * e, 0.3); arm(-1, 0.7 * Math.sin(sd * 5), 0.8 * e, 0.6); r[8][1] = -0.25 * e; r[9][1] = 0.5 * e; r[10][0] = -0.2 * e; r[1][1] *= 1 - e; r[2][1] *= 1 - e; r[3] = [0.4 * e * Math.sin(sd * 3), 0.1, 0.5 * e * Math.sin(sd * 19)]; trs(c.x, c.y, dz * (1 - e) + (c.z ?? 0) + 0.13 * e, 0, 0, c.a, tmpA); trs(0, 0, 0, 0, fd * e * 1.5, 0, tmpB); mul(tmpA, tmpB, tmpR); } else trs(c.x, c.y, dz + (c.z ?? 0), 0, 0, c.a, tmpR);
-  const root = tmpR.slice();
+  const root = tmpR.slice(); if (c.scale) for (let i = 0; i < 12; i++) root[i] *= c.scale;
   for (let i = 0; i < NB; i++) {
     const [rx, ry, rz] = r[i];
     mul(TJ[i], trs(0, 0, 0, rx, ry, rz, tmpA), tmpB); mul(tmpB, TI[i], tmpA);
