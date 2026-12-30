@@ -205,5 +205,3 @@ h1 { letter-spacing: -.045em; font-weight: 900; color: #d9cfb6; -webkit-mask-ima
 @media (orientation: landscape) and (max-height: 480px) { #title .inner { grid-template-columns: minmax(300px, 1fr) minmax(0, 1fr); } #title .info { align-self: end; max-height: 60%; background: rgba(8, 9, 8, .74); } }
 @media (orientation: landscape) and (min-width: 700px) { #title .hint { max-width: 470px; } }
 .touch #weapon { margin-top: 7px; }
-/* 키가 작은 세로 폰: 안내 글자를 왼쪽으로 비켜 줍기 버튼에 가리지 않게 한다 */
-@media (orientation: portrait) and (max-height: 720px) { .touch #prompt { margin-left: -92px; } }
