@@ -198,9 +198,7 @@ function building(world, b, r) {
       seg(d, x, y, -t, 1 + t, 0, z0); seg(d, x, y, -t, 1 + t, z1, H2); seg(d, x, y, -t, 0.08, z0, z1); seg(d, x, y, 0.92, 1 + t, z0, z1);
       const B = (u0, v0, a, u1, v1, e, col, mt) => (d === 'h' ? m.box(x + u0, y + v0, a, x + u1, y + v1, e, col, mt) : m.box(x + v0, y + u0, a, x + v1, y + u1, e, col, mt));
       m.indoor = 0; B(0.06, -0.1, z0 - 0.04, 0.94, 0.1, z0, wf, M.wood); B(0.08, -0.03, z1 - 0.05, 0.92, 0.03, z1, wf, M.wood); B(0.48, -0.025, z0, 0.52, 0.025, z1, wf, M.wood); B(0.08, -0.025, (z0 + z1) / 2 - 0.02, 0.92, 0.025, (z0 + z1) / 2 + 0.02, wf, M.wood);
-      // 남은 유리 조각과 덧댄 판자
-      if (r() < 0.75) B(0.1, -0.006, z0, 0.47, 0.006, z0 + r.range(0.3, z1 - z0), c(0.07, 0.09, 0.1), M.glass);
-      if (r() < 0.75) B(0.53, -0.006, z0, 0.9, 0.006, z0 + r.range(0.3, z1 - z0), c(0.07, 0.09, 0.1), M.glass);
+      if (r() < 0.75) r(); if (r() < 0.75) r(); // 유리는 여닫고 깨지므로 paneMesh로 따로 그린다. 난수 순서는 그대로 둔다
     }
   };
   for (let j = 0; j <= b.h; j++) for (let i = 0; i < b.w; i++) { const v = world.wallN[world.e(b.x + i, b.y + j)]; if (v && v <= 3) edge('h', b.x + i, b.y + j, v); }
@@ -290,6 +288,13 @@ export function buildWorldMeshes(world) {
 
 // ── 움직이는 물건 ──
 export function doorMesh() { const m = new Mesh(); m.box(0.07, -0.03, 0.06, 0.93, 0.03, 2.06, c(0.3, 0.2, 0.13), M.wood, 0.01); for (const s of [-1, 1]) { m.box(0.18, s * 0.03 - 0.008, 0.25, 0.82, s * 0.03 + 0.008, 0.95, c(0.26, 0.17, 0.11), M.wood).box(0.18, s * 0.03 - 0.008, 1.1, 0.82, s * 0.03 + 0.008, 1.9, c(0.26, 0.17, 0.11), M.wood).ball(0.84, s * 0.075, 1.02, 0.035, 0.035, 0.035, c(0.45, 0.4, 0.25), M.metal, 8); } return m; }
+/** 창유리. st 0 닫힘, 1 아래짝을 올려 연 것, 2 깨져 남은 조각 */
+export function paneMesh(shop, st) {
+  const m = new Mesh(), z0 = shop ? 0.55 : 0.95, z1 = shop ? 2.2 : 1.95, mid = (z0 + z1) / 2, g = c(0.1, 0.13, 0.15), wf = c(0.36, 0.33, 0.28);
+  if (st === 2) { for (const [x0, x1, h, s] of [[0.1, 0.2, 0.42, 1], [0.2, 0.33, 0.16, -1], [0.36, 0.47, 0.3, -1], [0.53, 0.64, 0.24, 1], [0.7, 0.8, 0.1, 1], [0.8, 0.9, 0.5, -1]]) { const a = s > 0 ? x0 : x1; for (const y of [-0.006, 0.006]) m.tri([x0, y, z0], [x1, y, z0], [a, y, z0 + h * (z1 - z0)], [0, Math.sign(y), 0], [0, Math.sign(y), 0], [0, Math.sign(y), 0], g, M.glass); } return m; }
+  for (const [x0, x1] of [[0.1, 0.48], [0.52, 0.9]]) { m.box(x0, -0.006, mid, x1, 0.006, z1 - 0.04, g, M.glass); if (st) m.box(x0, 0.03, mid + 0.06, x1, 0.042, z1 - 0.02, g, M.glass); else m.box(x0, -0.006, z0, x1, 0.006, mid, g, M.glass); }
+  if (st) m.box(0.08, 0.02, mid + 0.01, 0.92, 0.055, mid + 0.07, wf, M.wood); else m.box(0.08, -0.02, z0, 0.92, 0.02, z0 + 0.04, wf, M.wood); return m;
+}
 export function boardMesh() { const m = new Mesh(); m.box(-0.62, -0.02, -0.09, 0.62, 0.02, 0.09, c(0.4, 0.28, 0.17), M.wood, 0.008); for (const s of [-0.52, 0.52]) m.cyl([s, -0.03, 0], [s, 0.03, 0], 0.014, 0.014, STEEL, M.metal, 6); return m; }
 /** 무기·아이템: 손잡이가 원점, +x로 뻗는다 (총은 총구가 +x, 위가 +z) */
 export function itemMesh(id) {

@@ -5,6 +5,7 @@ import { HIT } from './human.js';
 import * as LP from './longplay.js';
 import * as WD from './wounds.js';
 import * as MD from './moods.js';
+import * as MV from './moves.js';
 import { ITEMS, FIST, RECIPES, rollLoot, makeItem, stackable } from './items.js';
 
 export const HOUR = 36;           // 게임 1시간 = 36초
@@ -18,7 +19,7 @@ export const BOARD_HP = 200;
 
 const newPlayer = (s) => ({
   x: s.x, y: s.y, a: Math.PI / 4, vx: 0, vy: 0, kx: 0, ky: 0, speed: 0, phase: 0, gait: 3.3, mx: 0, my: 0, go: 0, av: 0, leanF: 0, leanS: 0, twist: 0, look: 0, turn: 0, turnK: 0, stance: 0, atkQ: 0, held: false, hp: 100, food: 78, water: 70, stam: 100, fatigue: 12, bleed: 0, bleedT: 0, infect: 0, wounds: [], wear: {}, virus: null, sick: 0, stink: 0, ...MD.fresh(),
-  inv: [], bag: null, weapon: null, hot: [null, null, null, null, null], flash: false, batt: 70, crouchA: 0, sneak: false, swing: null, reload: 0, recoil: 0, gunCd: 0, shoveT: 0, shoveCd: 0, hurtT: 0, inv0: 0, grab: null, struggle: 0, act: null, aiming: false, winded: false, dead: false, fall: 0,
+  inv: [], bag: null, weapon: null, hot: [null, null, null, null, null], flash: false, batt: 70, crouchA: 0, sneak: false, swing: null, reload: 0, recoil: 0, gunCd: 0, shoveT: 0, shoveCd: 0, hurtT: 0, inv0: 0, grab: null, struggle: 0, act: null, aiming: false, winded: false, dead: false, fall: 0, hop: null, hopZ: 0, trip: 0,
 });
 
 export class Game {
@@ -135,7 +136,7 @@ export class Game {
   // ── 상호작용 ──
   /** 지금 손이 닿는 가장 알맞은 대상 */
   target() {
-    const p = this.p, w = this.world; let best = null, bs = 1e9;
+    const p = this.p, w = this.world; if (p.hop || p.trip > 0) return null; let best = null, bs = 1e9;
     const test = (x0, y0, x1, y1, bias, make) => {
       const cx = clamp(p.x, x0, x1), cy = clamp(p.y, y0, y1), d = Math.hypot(cx - p.x, cy - p.y); if (d > 1.05) return;
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, off = d < 0.05 ? 0 : Math.abs(angDiff(Math.atan2(my - p.y, mx - p.x), p.a)), s = d + off * 0.35 + bias; if (s >= bs) return;
@@ -152,6 +153,8 @@ export class Game {
     for (const e of this.events) if (e.box && (!e.box.searched || e.box.items.length)) test(e.x - 0.45, e.y - 0.45, e.x + 0.45, e.y + 0.45, 0, () => ({ type: 'box', o: e.box, x: e.x, y: e.y, z: 0.9, label: `${e.box.name} ${e.box.searched ? '열기' : '수색'}` }));
     for (const c of this.corpses) if (!c.searched || c.items.length) test(c.x + Math.cos(c.a) * c.dir * 0.8, c.y + Math.sin(c.a) * c.dir * 0.8, c.x + Math.cos(c.a) * c.dir * 0.8, c.y + Math.sin(c.a) * c.dir * 0.8, 0.2, () => ({ type: 'box', o: c, x: c.x + Math.cos(c.a) * c.dir * 0.8, y: c.y + Math.sin(c.a) * c.dir * 0.8, z: 0.3, label: c.searched ? '시체 뒤지기 (남은 물건)' : '시체 뒤지기' }));
     for (const d of w.doors) if (!d.broken) { const [x0, y0, x1, y1] = d.d === 'h' ? [d.x + 0.1, d.y, d.x + 0.9, d.y] : [d.x, d.y + 0.1, d.x, d.y + 0.9]; test(x0, y0, x1, y1, 0.31, () => ({ type: 'door', o: d, x: d.cx, y: d.cy, z: 1.3, label: d.boards ? `판자 떼기 (${d.boards}장)` : d.open ? '문 닫기' : '문 열기' })); }
+    for (const o of w.wins) if (Math.abs(o.cx - p.x) < 1.2 && Math.abs(o.cy - p.y) < 1.2 && MV.facing(p, o)) { const to = o.st && w.over(o.d, o.x, o.y, p.x, p.y); test(o.cx, o.cy, o.cx, o.cy, 0.31, () => ({ type: 'win', o, x: o.cx, y: o.cy, z: 1.3, label: !o.st ? '창문 열기' : to ? '창문 넘기' : '창문 (건너편이 막힘)', empty: o.st && !to })); }
+    if (!best || best.empty) { const f = MV.fenceAt(this); if (f) best = { type: 'fence', o: f, x: f.cx, y: f.cy, z: 1.1, label: '담 넘기' }; }
     return best;
   }
   interact() {
@@ -169,6 +172,8 @@ export class Game {
       o.open = !o.open; this.sfx(o.open ? 'door' : 'doorclose', o.cx, o.cy); this.flow = null; this.noise(o.cx, o.cy, 2.5, 0.3);
     }
     if (t.type === 'sink') { if (this.day > 4) return this.toast('수도가 끊겼다', 1); this.startAct({ type: 'use', T: 1, label: '물 받는 중', done: () => { const n = this.count('bottle'); if (n) { this.take('bottle', n); const k = this.give(makeItem('water', n), true); if (k < n) this.give(makeItem('bottle', n - k), true); this.toast(`물병 ${k}개를 채웠다`); } p.water = Math.min(100, p.water + 35); this.emit('inv'); } }); this.sfx('drink'); }
+    if (t.type === 'win') { if (o.st) MV.hop(this, o); else MV.openWin(this, o); }
+    if (t.type === 'fence') MV.hop(this, o);
     if (t.type === 'bed') this.trySleep(o);
   }
   /** 물건을 보관할 수 있는 상자인가 (시체·사건 상자는 사라지므로 제외) */
@@ -213,33 +218,34 @@ export class Game {
   // ── 전투 ──
   canSee(x, y) { const p = this.p, d = Math.hypot(x - p.x, y - p.y); return d < 26 && this.world.los(p.x, p.y, x, y); }
   attack() {
-    const p = this.p; if (p.dead || this.sleep || p.swing || p.shoveT > 0.15) return; if (p.act) this.cancelAct(); const d = this.weaponDef();
-    if (p.grab) return this.shove();
+    const p = this.p; if (p.dead || this.sleep || p.swing || p.shoveT > 0.15 || p.hop || p.trip > 0) return; if (p.act) this.cancelAct(); let d = this.weaponDef();
+    if (p.grab) return this.shove(); if (MV.stompAt(this, d)) d = MV.STOMP;
     if (d.kind === 'gun') return this.shoot(d);
     if (p.stam < 5) { if (!p.winded) this.toast('숨이 차서 휘두를 힘이 없다', 1); p.winded = true; return; }
     p.stam -= d.stam * (1 - 0.07 * LP.perk(this, 'lung')) * MD.mods(this).use; p.swing = { t: 0, T: d.time * MD.mods(this).swing, hit: false, d, gone: false }; p.act = null;
   }
   melee(d) {
-    const p = this.p, list = [];
-    for (const z of this.zombies) { const dx = z.x - p.x, dy = z.y - p.y, q = Math.hypot(dx, dy); if (q > d.reach + ZR || (q > 0.42 && Math.abs(angDiff(Math.atan2(dy, dx), p.a)) > d.arc) || !this.world.los(p.x, p.y, z.x, z.y, false)) continue; list.push([q, z]); }
+    const p = this.p, list = [], foot = d === MV.STOMP;
+    for (const z of this.zombies) { const dx = z.x - p.x, dy = z.y - p.y, q = Math.hypot(dx, dy); if (q > d.reach + ZR || (q > 0.42 && Math.abs(angDiff(Math.atan2(dy, dx), p.a)) > d.arc) || foot && !(z.down > 0) || !this.world.los(p.x, p.y, z.x, z.y, 2)) continue; list.push([q, z]); }
     list.sort((a, b) => a[0] - b[0]); const n = Math.min(list.length, d.hits ?? 1);
     if (!n) {
       // 문을 때려 부술 수도 있다
       for (const o of this.world.doors) if (!o.open && !o.broken && Math.hypot(o.cx - p.x, o.cy - p.y) < 1.1 && Math.abs(angDiff(Math.atan2(o.cy - p.y, o.cx - p.x), p.a)) < 0.6 && p.weapon && !o.boards) { this.hitDoor(o, d.dmg * 0.5); return; }
+      { const o = !foot && MV.winAhead(this); if (o) { MV.breakWin(this, o); if (!p.weapon && this.r() > WD.guard(p, 'hand', 'scratch') && this.r() < 0.5 && !this.god) WD.injure(this, 'scratch', 'hand', false); return; } }
       // 헛치면 무게에 끌려 한 걸음 쏠리고 자세를 되찾는 데 더 걸린다
       p.swing && (p.swing.T += d.two ? 0.22 : 0.12); p.stam = Math.max(0, p.stam - 2); p.kx += Math.cos(p.a) * 1.3; p.ky += Math.sin(p.a) * 1.3; this.stats.miss = (this.stats.miss ?? 0) + 1; return;
     }
     this.noise(p.x, p.y, NOISE.melee, 0.35); const M = MD.mods(this);
     for (let i = 0; i < n; i++) {
       const [q, z] = list[i], sneak = z.st === 'idle' || z.st === 'wander', stab = d.style === 'stab';
-      // 거리 감각: 무기 끝에 걸리면 스치고, 긴 무기는 너무 붙으면 힘이 실리지 않는다. 지치면 자주 빗맞는다
-      const graze = q > d.reach * 0.9 + ZR * 0.6 || this.r() < M.miss, close = d.two && q < 0.62, down = z.down > 0, crit = !graze && this.r() < 0.12, k = graze ? 0.4 : close ? 0.6 : 1; let dmg = k * (down ? 1.4 : 1) * d.dmg * (1 + 0.07 * LP.perk(this, 'arm')) * this.r.range(0.85, 1.15) * M.dmg * (sneak ? 2.1 : 1) * (crit ? 1.7 : 1) * (i ? 0.7 : 1);
-      z.hs = stab ? (this.r() < 0.5 ? 1 : -1) : 1; this.hurtZombie(z, dmg, p.a + (stab || d.style === 'over' ? 0 : 0.35), d.kb * k * (crit ? 1.3 : 1), graze ? 0.35 : 0.5 + d.kb * 0.07); this.sfx(graze ? 'punch' : d.dmg > 50 ? 'hitheavy' : d === FIST ? 'punch' : 'hit', z.x, z.y);
+      // 거리 감각: 무기 끝으로 때리면(사거리의 66~90%) 가장 아프고, 그보다 멀면 스친다. 긴 무기는 너무 붙으면 힘이 실리지 않는다. 지치면 자주 빗맞는다
+      const graze = q > d.reach * 0.9 + ZR * 0.6 || this.r() < M.miss, close = d.two && q < 0.62, tip = !foot && d !== FIST && !graze && q > d.reach * 0.66, down = z.down > 0, crit = !graze && this.r() < 0.12, k = graze ? 0.4 : close ? 0.6 : tip ? 1.3 : 1; let dmg = k * (down ? 1.4 : 1) * d.dmg * (1 + 0.07 * LP.perk(this, 'arm')) * this.r.range(0.85, 1.15) * M.dmg * (sneak ? 2.1 : 1) * (crit ? 1.7 : 1) * (i ? 0.7 : 1);
+      z.hs = stab ? (this.r() < 0.5 ? 1 : -1) : 1; this.hurtZombie(z, dmg, p.a + (stab || d.style === 'over' ? 0 : 0.35), d.kb * k * (crit ? 1.3 : 1), graze ? 0.35 : 0.5 + d.kb * 0.07); if (tip && !this.known.has('tip')) { this.known.add('tip'); this.toast('무기 끝에 제대로 걸렸다 — 이 거리가 가장 아프다'); } if (foot) z.down = Math.max(z.down, 0.6); this.sfx(graze ? 'punch' : d.dmg > 50 || foot ? 'hitheavy' : d === FIST ? 'punch' : 'hit', z.x, z.y);
       if (!graze && z.hp > 0 && this.r() < (crit ? 0.75 : d.two && !stab ? 0.24 : 0.07) * (close ? 0.5 : 1)) this.knock(z);
       if (crit || sneak) this.emit('crit', z);
     }
     const solid = list[0][0] <= d.reach * 0.9 + ZR * 0.6; this.hitstop = Math.max(this.hitstop, solid ? Math.min(0.14, 0.06 + d.dmg * 0.001) : 0.03); this.emit('shake', (solid ? 0.3 : 0.12) + d.dmg * 0.003);
-    const w = p.weapon; if (w?.dur !== undefined && --w.dur <= 0) { this.toast(`${ITEMS[w.id].name}이(가) 부러졌다!`, 1); p.inv.splice(p.inv.indexOf(w), 1); p.weapon = null; this.sfx('crack'); this.emit('inv'); }
+    const w = foot ? null : p.weapon; if (w?.dur !== undefined && --w.dur <= 0) { this.toast(`${ITEMS[w.id].name}이(가) 부러졌다!`, 1); p.inv.splice(p.inv.indexOf(w), 1); p.weapon = null; this.sfx('crack'); this.emit('inv'); }
   }
   shoot(d) {
     const p = this.p, w = p.weapon; if (p.gunCd > 0 || p.reload > 0) return;
@@ -252,7 +258,7 @@ export class Game {
       const a = p.a + (this.r() + this.r() - 1) * d.spread * moving, dx = Math.cos(a), dy = Math.sin(a), wall = this.world.ray(p.x, p.y, dx, dy, d.range); let best = null, bt = wall;
       for (const z of this.zombies) { const ox = z.x - p.x, oy = z.y - p.y, t = ox * dx + oy * dy; if (t > 0 && t < bt && Math.abs(ox * dy - oy * dx) < 0.34) { bt = t; best = z; } }
       if (best) hits.set(best, (hits.get(best) ?? 0) + d.dmg * this.r.range(0.85, 1.2) * (1 - 0.4 * bt / d.range) * (this.r() < 0.16 ? 1.8 : 1)); else if (wall < d.range) for (let k = 0; k < 3; k++) this.part(p.x + dx * (wall - 0.1), p.y + dy * (wall - 0.1), 1.3, { c: [0.5, 0.47, 0.42], v: 1.2, s: 0.06, T: 0.5 });
-      this.tracer(p.x + dx * 0.7, p.y + dy * 0.7, dx, dy, bt);
+      this.tracer(p.x + dx * 0.7, p.y + dy * 0.7, dx, dy, bt); MV.shotWins(this, p.x, p.y, dx, dy, bt);
     }
     for (const [z, dmg] of hits) this.hurtZombie(z, dmg, Math.atan2(z.y - p.y, z.x - p.x), d.kb, 0.45);
     if (hits.size) { this.sfx('hit', p.x, p.y, 0.8); this.hitstop = Math.max(this.hitstop, 0.05); }
@@ -261,7 +267,7 @@ export class Game {
   tracer(x, y, dx, dy, l) { for (let i = 0; i < 6; i++) this.part(x + dx * l * (i / 6), y + dy * l * (i / 6), 1.33, { c: [1, 0.85, 0.55], v: 0, s: 0.03, T: 0.07, g: 0, o: 0.5 }); }
   reload() { const p = this.p, w = p.weapon, d = this.weaponDef(); if (d.kind !== 'gun' || p.reload > 0 || w.mag >= d.mag) return; if (!this.count(d.ammo)) return this.toast(`${ITEMS[d.ammo].name} 없음`, 1); p.reload = d.reload; this.sfx('reload'); }
   shove() {
-    const p = this.p; if (p.dead || p.shoveCd > 0 || this.sleep) return; if (p.act) this.cancelAct();
+    const p = this.p; if (p.dead || p.shoveCd > 0 || this.sleep || p.hop || p.trip > 0) return; if (p.act) this.cancelAct();
     if (p.grab) { p.struggle += 0.5; p.stam = Math.max(0, p.stam - 3); this.emit('shake', 0.25); if (p.struggle < 1) { this.sfx('swing'); p.shoveCd = 0.12; return; } } else { if (p.stam < 6) return this.toast('기력이 없다', 1); p.stam -= 9 * MD.mods(this).use; }
     p.shoveT = 0.4; p.shoveCd = 0.65; p.swing = null; const free = p.grab; p.grab = null; p.struggle = 0; let n = 0;
     // 가장 가까운 좀비 쪽으로 돌아서며 민다
@@ -298,7 +304,7 @@ export class Game {
     for (let i = 0; i < 8; i++) this.part(p.x, p.y, 1.3, { c: [0.3, 0.015, 0.01], v: 2, dir: a, s: 0.05 });
     const behind = off > 1.75; this.lastHit = { how: z.horde ? 'horde' : behind ? 'blind' : z.wake === 'noise' ? 'noise' : 'front', t: this.t };
     p.bleedT = BLEED_WINDOW;
-    if (!p.grab && p.hp > 0 && this.r() < 0.4 && !z.weak) { p.grab = z; p.struggle = 0; this.emit('grab'); }
+    if (!p.grab && !p.hop && p.hp > 0 && this.r() < 0.4 && !z.weak) { p.grab = z; p.struggle = 0; this.emit('grab'); }
     if (p.hp <= 0) this.die(this.lastHit.how); return true;
   }
   die(cause) {
@@ -342,11 +348,12 @@ export class Game {
   /** 피로는 이동속도가 아니라 시야 폭과 기력 회복에만 영향을 준다 */
   tunnel() { return smooth(55, 100, this.p.fatigue) * 0.85; }
   updatePlayer(dt, inp) {
-    const p = this.p, w = this.world; p.sneak = inp.sneak; p.crouchA += clamp((inp.sneak ? 1 : 0) - p.crouchA, -dt * 6, dt * 6);
+    const p = this.p, w = this.world; if (p.hop) { MV.hopping(this, dt); this.enter(); return; }
+    if (p.trip > 0) { p.trip = Math.max(0, p.trip - dt); p.fall = p.trip > 0 ? smooth(0, 0.45, p.trip) * (1 - smooth(0.95, 1.1, p.trip)) : 0; inp = IDLE; } p.sneak = inp.sneak; p.crouchA += clamp((inp.sneak ? 1 : 0) - p.crouchA, -dt * 6, dt * 6);
     const m = Math.min(1, Math.hypot(inp.mx, inp.my)); if (p.stam <= 1) p.winded = true; if (p.stam > 28) p.winded = false; const mdir = Math.atan2(inp.my, inp.mx), stance = !!inp.aim, off = m > 0.15 ? Math.abs(angDiff(mdir, p.a)) : 0, run = inp.run && m > 0.5 && !p.winded && !inp.sneak && !p.act && !stance && !p.swing && MD.level(this, 'heavy') < 3;
     let sp = inp.sneak ? 1.2 : run ? 4.3 : 2.15; const M = MD.mods(this); sp *= M.sp; if (p.reload > 0) sp *= 0.6; if (p.swing) sp *= p.swing.t < p.swing.T * 0.6 ? 0.22 : 0.5;
     // 겨눈 채로는 천천히, 옆걸음과 뒷걸음은 더 느리다. 평소에는 몸이 돌아선 뒤에야 속도가 붙는다
-    sp *= stance ? 0.74 * (1 - 0.36 * smooth(0.7, 2.4, off)) : 1 - 0.78 * smooth(0.6, 2.2, off); if (p.grab) sp = 0; if (p.act) sp *= p.act.move ? 0.55 : 1; if (p.food <= 0 || p.water <= 0) sp *= 0.9;
+    sp *= stance ? 0.74 * (1 - 0.3 * smooth(0.7, 2.4, off)) : 1 - 0.78 * smooth(0.6, 2.2, off); if (p.grab) sp = 0; if (p.act) sp *= p.act.move ? 0.55 : 1; if (p.food <= 0 || p.water <= 0) sp *= 0.9;
     if (p.act && !p.act.move && m > 0.3) { this.cancelAct(); }
     // 다리로 밀어서 속도를 내고 줄인다: 걷기 0.2초, 달리기 0.45초
     { const ax = inp.mx * sp - p.vx, ay = inp.my * sp - p.vy, q = Math.hypot(ax, ay), acc = (m > 0.1 ? (run ? 9.5 : 11) : 13) * dt, k = q > acc ? acc / q : 1, c = Math.cos(p.a), s = Math.sin(p.a), fx = ax * k / dt / 10, fy = ay * k / dt / 10, l = 1 - Math.exp(-dt * 7); p.vx += ax * k; p.vy += ay * k; p.leanF += (clamp(fx * c + fy * s, -1, 1) - p.leanF) * l; p.leanS += (clamp(fy * c - fx * s + p.av * p.speed * 0.045, -1, 1) - p.leanS) * l; } p.kx *= Math.exp(-dt * 8); p.ky *= Math.exp(-dt * 8);
@@ -364,7 +371,11 @@ export class Game {
     if (p.act) { const a = p.act; a.t += dt; a.tick?.(a); if (a.t >= a.T) { p.act = null; a.done(); this.emit('act'); } }
     // 누르면 잠깐 기억해 두었다가, 몸이 그쪽을 향하고 앞 동작이 끝나면 휘두른다
     p.atkQ = inp.attack && !p.held ? 0.32 : inp.attack ? Math.max(p.atkQ, dt * 2) : p.atkQ - dt; p.held = !!inp.attack; if (p.atkQ > 0 && !p.swing && p.gunCd <= 0 && (p.grab || !stance || Math.abs(dif) < (this.weaponDef().kind === 'gun' ? 0.1 : 0.4))) { p.atkQ = 0; this.attack(); }
-    const b = w.buildingAt(p.x, p.y); if (b !== this.inB) { this.inB = b; if (b >= 0) { this.known.add('enter'); if (!this.visited.has(b)) { this.visited.add(b); this.emit('place', w.buildings[b]); } } }
+    this.enter();
+  }
+  /** 지금 있는 건물 */
+  enter() {
+    const p = this.p, w = this.world, b = w.buildingAt(p.x, p.y); if (b !== this.inB) { this.inB = b; if (b >= 0) { this.known.add('enter'); if (!this.visited.has(b)) { this.visited.add(b); this.emit('place', w.buildings[b]); } } }
   }
 
   // ── 좀비 ──
@@ -383,8 +394,8 @@ export class Game {
       if (p.dead && (st === 'chase' || st === 'bash')) z.st = 'wander';
       if (st === 'idle') { z.t -= dt; if (z.t <= 0) { z.st = 'wander'; z.t = this.r.range(2, 6); const a = this.r() * 6.28; z.tx = z.x + Math.cos(a) * 4; z.ty = z.y + Math.sin(a) * 4; } } else if (st === 'wander') { gx = z.tx; gy = z.ty; sp = 0.55; z.t -= dt; if (z.t <= 0 || Math.hypot(gx - z.x, gy - z.y) < 0.4) { z.st = 'idle'; z.t = this.r.range(1.5, 7); } } else if (st === 'patrol') { const q = z.patrol[z.pi % z.patrol.length]; gx = q[0] + z.ox; gy = q[1] + z.oy; sp = 1.05; if (Math.hypot(gx - z.x, gy - z.y) < 1.2) { z.pi++; if (z.pi >= z.patrol.length) { z.st = 'wander'; z.patrol = null; z.t = 5; } } } else if (st === 'investigate') { gx = z.tx; gy = z.ty; sp = z.spd * 0.72 * rage; if (Math.hypot(gx - z.x, gy - z.y) < 0.8 || z.lost <= 0) { z.st = 'idle'; z.t = this.r.range(2, 5); z.alert = 0; } } else if (st === 'horde') { gx = p.x; gy = p.y; sp = z.spd * 0.85 * rage; if (z.lost < -70) { z.st = 'wander'; z.t = 4; } } else if (st === 'chase' || st === 'bash') { if (z.lost <= 0 && !z.horde) { z.st = 'investigate'; z.tx = z.lx ?? z.x; z.ty = z.ly ?? z.y; z.lost = 7; z.wake = null; } gx = p.x; gy = p.y; sp = z.spd * rage; }
       // 공격: 팔을 드는 예고 동작(0.5초) 뒤에만 판정한다
-      if (z.atkT > 0) { z.atkT -= dt; z.speed = z.vx = z.vy = 0; z.go += -z.go * Math.min(1, dt * 7); z.a = angLerp(z.a, Math.atan2(dy, dx), dt * 5); if (z.atkT <= z.atkW * 0.25 && !z.struck) { z.struck = true; if (d < 1.02 && w.los(z.x, z.y, p.x, p.y, true)) this.hurtPlayer((z.k === 'brute' ? 13 : z.weak ? 5 : 8) + this.r() * 5 + (night ? 2 : 0), z); } continue; }
-      if (st === 'chase' && d < 0.9 && z.cd <= 0 && !p.dead && w.los(z.x, z.y, p.x, p.y, true)) { z.atkW = z.atkT = night ? 0.52 : 0.6; z.struck = false; z.cd = 1.25; this.sfx('zattack', z.x, z.y); continue; }
+      if (z.atkT > 0) { z.atkT -= dt; z.speed = z.vx = z.vy = 0; z.go += -z.go * Math.min(1, dt * 7); z.a = angLerp(z.a, Math.atan2(dy, dx), dt * 5); if (z.atkT <= z.atkW * 0.25 && !z.struck) { z.struck = true; if (d < 1.02 && w.los(z.x, z.y, p.x, p.y, 2)) this.hurtPlayer((z.k === 'brute' ? 13 : z.weak ? 5 : 8) + this.r() * 5 + (night ? 2 : 0), z); } continue; }
+      if (st === 'chase' && d < 0.9 && z.cd <= 0 && !p.dead && w.los(z.x, z.y, p.x, p.y, 2)) { z.atkW = z.atkT = night ? 0.52 : 0.6; z.struck = false; z.cd = 1.25; this.sfx('zattack', z.x, z.y); continue; }
       let vx = 0, vy = 0;
       if (gx !== null && !(st === 'chase' && d < 0.62)) {
         let tx = gx, ty = gy; const toP = Math.hypot(gx - p.x, gy - p.y) < 6; z.path -= dt;
@@ -468,12 +479,12 @@ export class Game {
     const p = this.p, f = (v) => Math.round(v * 100) / 100, keep = ['x', 'y', 'a', 'hp', 'food', 'water', 'stam', 'fatigue', 'bleed', 'bleedT', 'infect', 'bag', 'hot', 'flash', 'batt'], q = {}; for (const k of keep) q[k] = typeof p[k] === 'number' ? f(p[k]) : p[k];
     return { v: 1, lp: LP.dump(this), seed: this.seed, t: f(this.t), p: { ...q, ...WD.dump(p), ...MD.dump(p), inv: p.inv, wi: p.inv.indexOf(p.weapon) }, stats: this.stats, goal: this.goal, known: [...this.known], visited: [...this.visited], hd: this.hordeDay, w2: this.wave2, wd: this.warned, pd: this.popDay,
       box: this.world.containers.map((c) => (c.searched ? [1, c.items, c.sd ?? this.day] : c.re ? [0, c.items] : 0)), doors: this.world.doors.map((d) => [d.open ? 1 : 0, f(d.hp), d.boards, f(d.bhp), d.broken ? 1 : 0]), drops: this.drops.map((d) => ({ x: f(d.x), y: f(d.y), it: d.it })),
-      z: this.zombies.map((z) => [f(z.x), f(z.y), f(z.a), f(z.hp), f(z.spd), z.v, f(z.seed), z.horde ? 1 : 0, z.first ? 1 : 0, z.weak ? 1 : 0, z.k ?? 0]), corpses: this.corpses.map((c) => ({ x: f(c.x), y: f(c.y), a: f(c.a), dir: c.dir, v: c.v, k: c.k, seed: c.seed, items: c.items, searched: c.searched })), decals: this.decals.slice(-60).map((d) => [f(d.x), f(d.y), d.z, f(d.a), f(d.s)]) };
+      wn: MV.dumpWins(this.world), z: this.zombies.map((z) => [f(z.x), f(z.y), f(z.a), f(z.hp), f(z.spd), z.v, f(z.seed), z.horde ? 1 : 0, z.first ? 1 : 0, z.weak ? 1 : 0, z.k ?? 0]), corpses: this.corpses.map((c) => ({ x: f(c.x), y: f(c.y), a: f(c.a), dir: c.dir, v: c.v, k: c.k, seed: c.seed, items: c.items, searched: c.searched })), decals: this.decals.slice(-60).map((d) => [f(d.x), f(d.y), d.z, f(d.a), f(d.s)]) };
   }
   load(s) {
     const p = this.p; Object.assign(p, s.p); WD.restore(p, s.p); MD.restore(p, s.p); if (p.bleed && s.p.bleedT === undefined) p.bleedT = BLEED_WINDOW; p.weapon = s.p.wi >= 0 ? p.inv[s.p.wi] : null; this.t = s.t; this.stats = { ...this.stats, ...s.stats }; this.goal = s.goal; this.known = new Set(s.known); this.visited = new Set(s.visited); this.hordeDay = s.hd; this.wave2 = s.w2; this.warned = s.wd; this.popDay = s.pd;
     s.box.forEach((b, i) => { if (b) Object.assign(this.world.containers[i], b[0] ? { searched: true, items: b[1], sd: b[2] ?? s.pd } : { items: b[1], re: 1 }); }); s.doors.forEach((d, i) => { const o = this.world.doors[i]; o.open = !!d[0]; o.hp = d[1]; o.boards = d[2]; o.bhp = d[3]; o.broken = !!d[4]; o.swing = d[0]; });
-    this.drops = s.drops; for (const z of s.z) this.zombie(z[0], z[1], { a: z[2], hp: z[3], spd: z[4], v: z[5], seed: z[6], horde: !!z[7], st: z[7] ? 'horde' : 'idle', first: !!z[8], weak: !!z[9], k: z[10] || undefined, t: z[8] ? 9999 : this.r() * 4 }); this.corpses = s.corpses.map((c) => ({ ...c, t: -9, time: 1.1, name: '시체', b: -1 })); this.decals = s.decals.map(([x, y, z, a, sz]) => ({ x, y, z, a, s: sz, o: 0.95 })); this.decalVer = 1; this.world.collide(p, PR); this.inB = this.world.buildingAt(p.x, p.y); LP.restore(this, s);
+    MV.loadWins(this.world, s.wn); this.drops = s.drops; for (const z of s.z) this.zombie(z[0], z[1], { a: z[2], hp: z[3], spd: z[4], v: z[5], seed: z[6], horde: !!z[7], st: z[7] ? 'horde' : 'idle', first: !!z[8], weak: !!z[9], k: z[10] || undefined, t: z[8] ? 9999 : this.r() * 4 }); this.corpses = s.corpses.map((c) => ({ ...c, t: -9, time: 1.1, name: '시체', b: -1 })); this.decals = s.decals.map(([x, y, z, a, sz]) => ({ x, y, z, a, s: sz, o: 0.95 })); this.decalVer = 1; this.world.collide(p, PR); this.inB = this.world.buildingAt(p.x, p.y); LP.restore(this, s);
   }
 }
 /** 실제로 움직인 방향. 발을 어느 쪽으로 디딜지 정한다 */

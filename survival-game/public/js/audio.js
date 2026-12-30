@@ -55,6 +55,9 @@ export class Audio {
       case 'bashwood': T(100, 0.2, 0.9, 'triangle', 0, 45); N(0.1, 0.6, 'bandpass', 900, 1); N(0.06, 0.2, 'bandpass', 2400, 3, 0.04); break;
       case 'crack': case 'wood': N(0.05, 0.8, 'highpass', 1500); N(0.2, 0.6, 'bandpass', 800, 1.4, 0.02, 300); T(180, 0.09, 0.4, 'square', 0, 60); break;
       case 'breakdoor': N(0.5, 1.1, 'lowpass', 1600, 0.8, 0, 200); T(80, 0.4, 1.1, 'triangle', 0, 30); for (let i = 0; i < 6; i++) N(0.05, 0.4, 'bandpass', R(900, 2600), 3, R(0.05, 0.6)); break;
+      case 'glass': N(0.06, 0.9, 'highpass', 3200); for (let i = 0; i < 9; i++) T(R(2200, 5200), R(0.05, 0.16), R(0.03, 0.08), 'triangle', R(0, 0.35), R(1800, 4200)); N(0.4, 0.3, 'highpass', 4200, 1, 0.05); break;
+      case 'shout': this.voice(R(210, 235), 0.42, 0.9, d, 300, 5); this.voice(R(205, 230), 0.4, 0.4, d, 190, 6); break;
+      case 'hey': N(0.16, 0.16, 'bandpass', 1900, 2, 0, 2600); break;
       case 'hammer': T(R(620, 720), 0.06, 0.25, 'square', 0, 300); N(0.05, 0.6, 'bandpass', 2300, 2); T(110, 0.08, 0.5, 'sine', 0, 60); break;
       case 'search': for (let i = 0; i < 7; i++) N(R(0.05, 0.12), R(0.05, 0.16), 'bandpass', R(900, 3400), 1.2, i * 0.13 + R(0, 0.06)); break;
       case 'cloth': N(0.18, 0.14, 'bandpass', 1900, 0.7); N(0.14, 0.12, 'bandpass', 2500, 0.8, 0.16); break;

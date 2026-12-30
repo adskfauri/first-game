@@ -1,7 +1,7 @@
 // WebGL2 렌더러: 해/달 그림자, 손전등 그림자, 시야, 안개, 후처리.
 import { clamp, lerp, smooth, perspective, ortho, lookAt, mul, invert, trs, xf, ident, rng } from './util.js';
 import { buildHuman, pose, handMatrix, NB } from './human.js';
-import { buildWorldMeshes, doorMesh, boardMesh, itemMesh, HELD, STRIDE } from './mesh.js';
+import { buildWorldMeshes, doorMesh, boardMesh, paneMesh, itemMesh, HELD, STRIDE } from './mesh.js';
 import { VS_WORLD, VS_SKIN, VS_FLAT, VS_POST, FS_DEPTH, FS_MAIN, FS_FLAT, FS_POST, FS_BRIGHT, FS_AO, VS_LIGHT, FS_LIGHT } from './shaders.js';
 import { FS_BAKE, FS_NORMAL, LAYERS, groundMap } from './materials.js';
 
@@ -121,7 +121,7 @@ export class Renderer {
     this.gmap = this.groundTex(world); await wait(); const m = buildWorldMeshes(world); progress(0.85); await wait();
     this.ground = this.staticVao(m.ground.v); this.chunks = m.chunks.map((c) => ({ x: c.x, y: c.y, ...this.staticVao(c.m.v), grass: this.staticVao(c.g.v) }));
     this.bmesh = m.buildings.map((b) => ({ walls: this.staticVao(b.walls.v), inside: this.staticVao(b.inside.v), roof: this.staticVao(b.roof.v) }));
-    this.door = this.staticVao(doorMesh().v); this.board = this.staticVao(boardMesh().v); this.items = { pack: this.staticVao(itemMesh('pack').v) }; for (const id of HELD) this.items[id] = this.staticVao(itemMesh(id).v);
+    this.door = this.staticVao(doorMesh().v); this.board = this.staticVao(boardMesh().v); this.panes = [0, 1].map((k) => [0, 1, 2].map((st) => this.staticVao(paneMesh(k, st).v))); this.items = { pack: this.staticVao(itemMesh('pack').v) }; for (const id of HELD) this.items[id] = this.staticVao(itemMesh(id).v);
     progress(1);
   }
   /** 불러오는 동안 모든 물건을 한 번씩 그려 둔다. 처음 보는 건물·무기·불빛에서 드라이버가 준비하느라 멈칫하지 않게 한다 */
@@ -168,7 +168,7 @@ export class Renderer {
     const add = (c, o) => { const b = pose(c, bones()); chars.push({ bones: b, flat: b.flat, ...o, indoor: inB(c.x, c.y) >= 0 ? 1 : 0, x: c.x, y: c.y }); return b; };
     // 플레이어
     const w = g.weaponDef(), gun = w.kind === 'gun', fl = p.flash, sw = p.swing;
-    this.pb = add({ x: p.x, y: p.y, z: this.floorZ(g, p.x, p.y), a: p.a, phase: p.phase, speed: p.speed, gait: p.gait, mx: p.mx, my: p.my, go: p.go, leanF: p.leanF, leanS: p.leanS, twist: p.twist, look: p.look, turn: p.turn, turnK: p.turnK, stance: p.stance, style: w.style, time: g.now, weapon: p.weapon ? w.kind : null, two: w.two, flash: fl, aim: p.aiming || p.recoil > 0, recoil: p.recoil, swing: sw ? sw.t / sw.T : -1, reload: p.reload > 0, shove: p.shoveT > 0 ? 1 - p.shoveT / 0.4 : 0, crouch: p.crouchA, act: !!p.act, hurt: p.hurtT, fall: p.fall, fallDir: -1, seed: 0.3 },
+    this.pb = add({ x: p.x, y: p.y, z: this.floorZ(g, p.x, p.y) + (p.hopZ ?? 0), a: p.a, phase: p.phase, speed: p.speed, gait: p.gait, mx: p.mx, my: p.my, go: p.go, leanF: p.leanF, leanS: p.leanS, twist: p.twist, look: p.look, turn: p.turn, turnK: p.turnK, stance: p.stance, style: sw?.d.style === 'stomp' ? 'stomp' : w.style, time: g.now, weapon: p.weapon ? w.kind : null, two: w.two, flash: fl, aim: p.aiming || p.recoil > 0, recoil: p.recoil, swing: sw ? sw.t / sw.T : -1, reload: p.reload > 0, shove: p.shoveT > 0 ? 1 - p.shoveT / 0.4 : 0, crouch: p.crouchA, act: !!p.act, hurt: p.hurtT, fall: p.fall, fallDir: p.dead ? -1 : 1, seed: 0.3 },
       { v: PLAYER_V, style: 8, colors: PLAYER_COL, blood: p.hp < 60 ? 0.02 + (60 - p.hp) / 400 : 0, hit: p.hurtT * 0.4, fade: 1, player: true });
     if (p.weapon && this.items[p.weapon.id]) models.push({ m: this.items[p.weapon.id], mat: handMatrix(this.pb, gun, false), own: true });
     if (fl) models.push({ m: this.items.flashlight, mat: handMatrix(this.pb, false, true), own: true });
@@ -190,6 +190,10 @@ export class Renderer {
       const jit = d.shake ? Math.sin(g.now * 70) * d.shake * 0.05 : 0, base = d.d === 'h' ? 0 : Math.PI / 2, out = d.d === 'h' ? [0, jit] : [jit, 0], inn = inB(d.cx - 0.5, d.cy - 0.5) >= 0 && inB(d.cx, d.cy) >= 0;
       models.push({ m: this.door, mat: trs(d.x + out[0], d.y + out[1], 0, 0, 0, base + d.swing * 1.45), b: d.b, crack: Math.max(0, 1 - d.hp / (d.ext ? 110 : 60)), indoor: inn ? 1 : 0.4 });
       for (let i = 0; i < d.boards; i++) { const s = [0.55, 1.05, 1.5, 0.85][i], crack = i === d.boards - 1 ? g.boardStage(d) / 3 : 0; for (const o of [-0.075, 0.075]) models.push({ m: this.board, mat: trs(d.cx + (d.d === 'h' ? 0 : o) + out[0], d.cy + (d.d === 'h' ? o : 0) + out[1], s + 0.06, 0, [0.07, -0.1, 0.05, 0.16][i], base), b: d.b, crack, indoor: 0.5, hit: d.shake * 0.12 }); }
+    }
+    for (const w of g.world.wins) {
+      if (!near(w.cx, w.cy, R + 1)) continue; w.shake = Math.max(0, w.shake - dt * 4); const v = w.d === 'v', j = w.shake ? Math.sin(g.now * 70) * w.shake * 0.04 : 0, base = v ? Math.PI / 2 : 0;
+      models.push({ m: this.panes[w.sill < 0.9 ? 1 : 0][w.st], mat: trs(w.x + (v ? j : 0), w.y + (v ? 0 : j), 0, 0, 0, base), b: w.b, indoor: 0.4 });
     }
     return { chars, models };
   }
@@ -293,7 +297,7 @@ export class Renderer {
   }
   /** 휘두른 자리에 남는 옅은 궤적. 무기 끝과 중간이 지나간 길을 띠로 잇는다 */
   arc(g, tri) {
-    const T = this.trail, sw = g.p.swing, q = sw ? sw.t / sw.T : 1, L = { knife: 0.3, hammer: 0.36, baton: 0.55, bat: 0.78, nailbat: 0.78, crowbar: 0.62, axe: 0.5, spear: 1.15 }[g.p.weapon?.id];
+    const T = this.trail, sw = g.p.swing?.d.style === 'stomp' ? null : g.p.swing, q = sw ? sw.t / sw.T : 1, L = { knife: 0.3, hammer: 0.36, baton: 0.55, bat: 0.78, nailbat: 0.78, crowbar: 0.62, axe: 0.5, spear: 1.15 }[g.p.weapon?.id];
     if (L && sw && q > 0.3 && q < 0.62) { const m = handMatrix(this.pb, false, false), at = (d) => [m[0] * d + m[12], m[1] * d + m[13], m[2] * d + m[14]]; if (T.at(-1)?.q !== q) T.push({ a: at(L * 0.45), b: at(L), t: g.now, q }); } else if (!sw) T.length = 0;
     while (T.length && g.now - T[0].t > 0.16) T.shift(); const c = lerp(0.75, 0.32, g.nightK());
     for (let i = 1; i < T.length; i++) { const p = T[i - 1], n = T[i], k = (v) => 0.3 * Math.max(0, 1 - (g.now - v.t) / 0.16), o = k(p), w = k(n); for (const [v, al] of [[p.a, 0], [p.b, o], [n.b, w], [p.a, 0], [n.b, w], [n.a, 0]]) tri.add(v[0], v[1], v[2], c, c, c * 0.95, al); }
