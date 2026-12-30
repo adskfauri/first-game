@@ -163,7 +163,7 @@ export class World {
     this.doorAt = new Map();
     this.buckets = Array.from({ length: W * H }, () => []);
     this.build();
-    this.fillLoot(seed); this.seal();
+    this.findWins(); this.findHops(); this.fillLoot(seed); this.seal();
   }
   e(x, y) { return y * (W + 1) + x; }
   inside(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
@@ -275,13 +275,13 @@ export class World {
     // 시작 집은 첫날을 버틸 최소한을 보장한다
     const home = this.containers.filter((c) => c.b === 0);
     const put = (table, ...ids) => { const c = home.find((v) => v.table === table); if (c) for (const [id, n] of ids) if (!c.items.some((i) => i.id === id)) c.items.push(makeItem(id, n, r)); };
-    put('kitchen', ['tuna', 1]); put('fridge', ['water', 2], ['apple', 1]); put('clothes', ['cloth', 3]); put('bath', ['bandage', 1]); put('drawer', ['nail', 4]); put('living', ['plank', 2]);
+    put('kitchen', ['tuna', 1]); put('fridge', ['water', 2], ['apple', 1]); put('clothes', ['cloth', 3]); put('bath', ['bandage', 1]); put('drawer', ['nail', 4]); put('living', ['plank', 2], ['radio', 1]);
     // 바닥에 놓아 바로 보이게 하는 확정 아이템: 침대 옆 손전등, 거실 방망이
     const h = this.buildings[0];
     this.startDrops = [{ x: h.x + 2.9, y: h.y + 3.1, it: { id: 'flashlight', n: 1 } }, { x: h.x + 4.4, y: h.y + 5.6, it: { id: 'bat', n: 1, dur: 60 } }];
     // 파출소에는 권총 한 자루, 약국에는 항생제가 반드시 있다
     const need = (type, table, id, n) => { const cs = this.containers.filter((c) => this.buildings[c.b]?.type === type && c.table === table); if (cs.length && !cs.some((c) => c.items.some((i) => i.id === id))) r.pick(cs).items.push(makeItem(id, n, r)); };
-    need('police', 'armory', 'pistol', 1); need('police', 'armory', 'ammo9', 12); need('pharm', 'pharmacy', 'antibiotic', 1); need('hardware', 'hardware', 'hammer', 1); need('hardware', 'hardware', 'nail', 12);
+    need('police', 'armory', 'pistol', 1); need('police', 'armory', 'ammo9', 12); need('pharm', 'pharmacy', 'antibiotic', 1); need('hardware', 'hardware', 'hammer', 1); need('hardware', 'hardware', 'nail', 12); need('hardware', 'hardware', 'genset', 1); need('hardware', 'hardware', 'fuel', 1);
   }
 
   // ── 통과 판정 ──
@@ -292,11 +292,35 @@ export class World {
     if (v === DOOR) return !this.door(d, x, y).open;
     return true;
   }
+  /** 창문. 세워 둔 순서대로 번호가 붙고, 저장에는 처음과 달라진 것만 적는다. st 0 닫힘, 1 열림, 2 깨짐 */
+  findWins() {
+    const r = rng(this.seed ^ 0x77e1), rc = rng(this.seed ^ 0x2c19); this.wins = []; this.winAt = new Map();
+    for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) for (const d of ['h', 'v']) { const k = this.e(x, y); if ((d === 'h' ? this.wallN : this.wallW)[k] !== WINDOW) continue; const q = r(), cx = d === 'h' ? x + 0.5 : x, cy = d === 'h' ? y : y + 0.5, a = this.buildingAt(cx - (d === 'v' ? 0.5 : 0), cy - (d === 'h' ? 0.5 : 0)), b = a >= 0 ? a : this.buildingAt(cx, cy), type = this.buildings[b].type, w = { i: this.wins.length, win: 1, d, x, y, b, cx, cy, sill: type !== 'house' && type !== 'ware' ? 0.55 : 0.95, st: b && q < 0.22 ? 2 : 0, hp: 25, boards: 0, bhp: 0, shake: 0, cur: !b || type === 'house' && rc() < 0.5 ? 1 : 0 }; this.wins.push(w); this.winAt.set(d + k, w); }
+  }
+  /** 양쪽에 설 자리가 있어 넘을 수 있는 담·창문인가. 가구나 나무에 막힌 곳은 처음부터 뺀다 */
+  hoppable(d, x, y) { return this.hops.has(d + this.e(x, y)); }
+  findHops() {
+    this.hops = new Set(); const free = (X, Y) => this.inside(X, Y) && !this.blocked[(Y | 0) * W + (X | 0)] && !this.overlaps(X, Y, 0.27);
+    for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) for (const d of ['h', 'v']) { const v = (d === 'h' ? this.wallN : this.wallW)[this.e(x, y)]; if (v !== FENCE && v !== WINDOW) continue; if ([-0.42, 0.42].every((s) => (d === 'h' ? free(x + 0.5, y + s) : free(x + s, y + 0.5)))) this.hops.add(d + this.e(x, y)); }
+  }
+  win(d, x, y) { return this.winAt.get(d + this.e(x, y)); }
+  /** 손과 무기가 막히는가: 울타리 너머와 열린 창으로는 닿는다 */
+  reachEdge(d, x, y) {
+    const v = d === 'h' ? this.wallN[this.e(x, y)] : this.wallW[this.e(x, y)]; if (v === WINDOW) { const w = this.win(d, x, y); return !w.st || w.boards > 0; }
+    return v !== FENCE && this.solidEdge(d, x, y);
+  }
+  /** 넘어갈 수 있는 경계(울타리, 열리거나 깨진 창)면 건너편에 설 자리. 막혔으면 null */
+  over(d, x, y, px, py) {
+    const v = d === 'h' ? this.wallN[this.e(x, y)] : this.wallW[this.e(x, y)]; if (v === WINDOW) { const w = this.win(d, x, y); if (!w.st || w.boards) return null; } else if (v !== FENCE) return null;
+    const X = d === 'h' ? clamp(px, x + 0.3, x + 0.7) : x + (px < x ? 0.42 : -0.42), Y = d === 'h' ? y + (py < y ? 0.42 : -0.42) : clamp(py, y + 0.3, y + 0.7); return this.inside(X, Y) && !this.blocked[(Y | 0) * W + (X | 0)] && !this.overlaps(X, Y, 0.27) ? [X, Y] : null;
+  }
   sightEdge(d, x, y) {
     const v = d === 'h' ? this.wallN[this.e(x, y)] : this.wallW[this.e(x, y)];
+    if (v === WINDOW) { const w = this.win(d, x, y); return w.cur === 2 || w.boards >= 2; }
     return v === WALL || (v === DOOR && !this.door(d, x, y).open);
   }
-  /** (x,y)에서 (dx,dy) 방향으로 막히는 곳까지의 거리. move=true면 창문·담장도 막힘으로 본다 */
+  block(d, x, y, m) { return m === 2 ? this.reachEdge(d, x, y) : m ? this.solidEdge(d, x, y) : this.sightEdge(d, x, y); }
+  /** (x,y)에서 (dx,dy) 방향으로 막히는 곳까지의 거리. move=true면 창문·담장도 막힘으로, 2면 손이 닿는지로 본다 */
   ray(x, y, dx, dy, max, move = false) {
     let ix = Math.floor(x), iy = Math.floor(y);
     const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
@@ -307,11 +331,11 @@ export class World {
       if (t >= max) return max;
       if (tx < ty) {
         const ex = sx > 0 ? ix + 1 : ix;
-        if (ex <= 0 || ex >= W || (move ? this.solidEdge('v', ex, iy) : this.sightEdge('v', ex, iy))) return t;
+        if (ex <= 0 || ex >= W || this.block('v', ex, iy, move)) return t;
         ix += sx; tx += ddx;
       } else {
         const ey = sy > 0 ? iy + 1 : iy;
-        if (ey <= 0 || ey >= H || (move ? this.solidEdge('h', ix, ey) : this.sightEdge('h', ix, ey))) return t;
+        if (ey <= 0 || ey >= H || this.block('h', ix, ey, move)) return t;
         iy += sy; ty += ddy;
       }
     }
@@ -342,12 +366,13 @@ export class World {
 
   // ── 길찾기 ──
   /** 옆 칸으로 가는 비용. 막혔으면 0 */
-  stepCost(x, y, dx, dy) {
+  stepCost(x, y, dx, dy, walk = false) {
     const nx = x + dx, ny = y + dy;
     if (!this.inside(nx, ny) || this.blocked[ny * W + nx]) return 0;
     const d = dx ? 'v' : 'h', ex = dx > 0 ? nx : x, ey = dy > 0 ? ny : y;
     const v = d === 'h' ? this.wallN[this.e(ex, ey)] : this.wallW[this.e(ex, ey)];
     if (!v) return 1;
+    if (v === FENCE || v === WINDOW) { if (walk || !this.hoppable(d, ex, ey)) return 0; const w = v === WINDOW && this.win(d, ex, ey); return !w ? 5 : w.boards ? 11 + w.boards * 6 : w.st ? 6 : 11; }
     if (v !== DOOR) return 0;
     const door = this.door(d, ex, ey);
     return door.open ? 1.2 : 7 + door.boards * 6;
@@ -356,7 +381,7 @@ export class World {
   /** 차·울타리 사이에 갇혀 길이 닿지 않는 자리. 아무도 나타나지 않게 한다 */
   seal() {
     const seen = new Uint8Array(W * H), h = this.buildings[0], q = [(h.y + 2) * W + h.x + 2]; this.sealed = new Set(); seen[q[0]] = 1;
-    for (const k of q) for (const [dx, dy] of N4) { const x = k % W, y = (k / W) | 0, n = k + dy * W + dx; if (this.inside(x + dx, y + dy) && !seen[n] && this.stepCost(x, y, dx, dy)) { seen[n] = 1; q.push(n); } }
+    for (const k of q) for (const [dx, dy] of N4) { const x = k % W, y = (k / W) | 0, n = k + dy * W + dx; if (this.inside(x + dx, y + dy) && !seen[n] && this.stepCost(x, y, dx, dy, true)) { seen[n] = 1; q.push(n); } }
     for (let k = 0; k < W * H; k++) if (!seen[k] && !this.blocked[k]) this.sealed.add(k);
   }
   flow(tx, ty, limit = 90) {

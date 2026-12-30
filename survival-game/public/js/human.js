@@ -172,7 +172,7 @@ export function pose(c, out) {
   const ca = Math.cos(c.a), sa = Math.sin(c.a), mv = !!(c.mx || c.my), mx = mv ? c.mx * ca + c.my * sa : 1, my = mv ? c.my * ca - c.mx * sa : 0; // 몸에서 본 이동 방향
   const run = z ? 0 : clamp((sp - 2.5) / 1.4, 0, 1), k = go * Math.min(1, sp / 1.6), still = 1 - go, dir = clamp(mx * 1.4, -1, 1);
   // sway 몸이 디딘 발 쪽으로 옮겨 가는 거리, lx 앞으로 쏠리는 몸, lead 앞으로 딛는 왼발, wide 벌려 선 발
-  let dz = 0, sway = 0, lx = 0, lead = 0, lift = 0, grip = 0, wide = 0, hold = 0;
+  let dz = 0, sway = 0, lx = 0, lead = 0, lift = 0, grip = 0, wide = 0, hold = 0, kick = 0, kickX = 0;
   if (z) {
     // 걸음새 셋: 한쪽 다리를 끄는 발, 앞으로 쏠리는 발, 비틀대는 발. 개체마다 고정이라 무리가 똑같이 걷지 않는다
     const ty = Math.floor((sd * 91.7) % 3), h1 = Math.sin(sd * 31), h2 = Math.sin(sd * 57 + 1), idle = Math.sin(t * 1.1 + sd * 20), id2 = Math.sin(t * 0.63 + sd * 41), side = h1 > 0 ? 1 : -1, heavy = ty === 2 ? 1.6 : 1;
@@ -209,7 +209,9 @@ export function pose(c, out) {
     // 조준하는 쪽으로 고개, 가슴, 허리 순으로 먼저 돌고 발이 뒤따른다
     { const tw = c.twist ?? 0; r[1][2] += tw * 0.25; r[2][2] += tw * 0.35; r[3][2] += tw * 0.25 + (c.look ?? 0) * 0.6; r[2][2] += (c.look ?? 0) * 0.12; }
     if (c.reload) { arm(1, 1.0, -0.1, 0.9 + Math.sin(t * 9) * 0.2, -0.5); grip = 0; }
-    if (c.swing >= 0) {
+    if (c.swing >= 0 && c.style === 'stomp') { // 오른발을 높이 들었다가 체중을 실어 내리찍는다
+      const q = c.swing, on = smooth(0, 0.12, q) * (1 - smooth(0.78, 1, q)); kick = (smooth(0.02, 0.27, q) - smooth(0.33, HIT, q)) * 0.52; kickX = 0.34 * smooth(0.12, 0.36, q) * (1 - smooth(0.68, 0.95, q)); const dn = smooth(0.34, HIT, q) * (1 - smooth(0.55, 0.85, q)); wide = Math.max(wide, on * 0.5); dz -= 0.07 * dn; lx = 0.1 * dn - 0.05 * Math.min(1, kick * 2); r[1][1] += 0.14 * on + 0.22 * dn; r[2][1] += 0.12 * dn; r[3][1] += 0.18 * on; r[0][2] -= 0.12 * on; arm(1, 0.35 + kick, 0.35 + kick * 0.6, 0.7, 0, on); if (c.weapon !== 'gun') arm(-1, 0.15, 0.3 + kick * 0.5, 0.6, 0, on * 0.7); grip = 0;
+    } else if (c.swing >= 0) {
       const q = c.swing, h = swingAt(q + 0.035), w = swingAt(q), a = swingAt(q - 0.02), on = smooth(0, 0.1, q) * (1 - smooth(0.8, 1, q)), wu = Math.max(0, -a), fw = Math.max(0, a), S = c.style ?? 'side'; // 골반 → 가슴 → 팔 순서로 힘이 넘어간다
       // 뒷발에 실었다가 왼발을 내딛으며 앞발로 체중을 넘긴다. 디딘 발은 움직이지 않는다
       { const f = still * (1 - cr); wide = Math.max(wide, on); lead = 0.2 * smooth(0.2, 0.36, q) * (1 - smooth(0.72, 0.96, q)) * f; lift = 0.07 * f * (Math.sin(Math.PI * clamp((q - 0.2) / 0.16, 0, 1)) + 0.7 * Math.sin(Math.PI * clamp((q - 0.72) / 0.24, 0, 1))); lx = (h < 0 ? 0.075 : 0.15) * h * f; dz -= (0.03 + 0.05 * Math.max(0, h)) * on; }
@@ -233,7 +235,7 @@ export function pose(c, out) {
     const lame0 = Math.sin(sd * 31) > 0 ? 1 : -1, tk = (c.turnK ?? 0) * still; let low = 0;
     for (let i = 0; i < 2; i++) {
       const sg = i ? -1 : 1, lame = z && lame0 === sg ? 0.35 : 1, l = LG[i]; foot(c.phase / 6.2832 + (i ? 0.5 : 0), gait, z ? 0.075 * lame : lerp(0.075, 0.13, run) * (1 - 0.3 * cr), z ? 0 : run * 1.3); const o = FT[0], h = FT[1], pt = FT[2] * clamp(mx * 1.5, -0.5, 1);
-      const bx = z ? (sg === lame0 ? -0.09 : 0.06) : lerp(sg > 0 ? 0.035 : -0.035, sg > 0 ? 0.17 : -0.15, wide * (1 - cr * 0.4)) + (sg > 0 ? lead : 0) + cr * (sg > 0 ? 0.12 : -0.14), by = sg * lerp(z ? 0.14 : 0.115, 0.15, wide), bz = 0.09 + (sg > 0 ? lift : 0) + tk * 0.06 * Math.max(0, Math.sin((c.turn ?? 0) + (i ? Math.PI : 0)));
+      const bx = z ? (sg === lame0 ? -0.09 : 0.06) : lerp(sg > 0 ? 0.035 : -0.035, sg > 0 ? 0.17 : -0.15, wide * (1 - cr * 0.4)) + (sg > 0 ? lead : kickX) + cr * (sg > 0 ? 0.12 : -0.14), by = sg * lerp(z ? 0.14 : 0.115, 0.15, wide), bz = 0.09 + (sg > 0 ? lift : kick) + tk * 0.06 * Math.max(0, Math.sin((c.turn ?? 0) + (i ? Math.PI : 0)));
       const close = 0.035 * Math.sin(Math.PI * go) * (z ? 0.4 : 1) * (sn * sg > 0 ? 0 : 1); // 멈출 때는 뜬 발이 짧게 들려 제자리로 온다
       l[0] = lerp(bx, mx * o + Math.abs(my) * h * sg * 0.9, go); l[1] = lerp(by, sg * (z ? 0.125 : lerp(0.1, 0.075, run) + st * 0.02) + my * o, go); l[2] = lerp(bz, 0.09 + h, go) + close; l[3] = pt * go;
       low = Math.min(low, l[2] + Math.sqrt(Math.max(0.2, 0.818 ** 2 - (l[0] - lx) ** 2 - (l[1] - sg * 0.095 - sway) ** 2)) - 0.92 - dz);
@@ -246,7 +248,7 @@ export function pose(c, out) {
   }
   if (!(e > 0)) for (let i = 0; i < 2; i++) { const l = LG[i], b = 8 + i * 2, H = JOINTS[b], sg = i ? -1 : 1, P = PEL, k2 = c.scale ? 1 / c.scale : 1; ik(tmpR, LEG[i], P[0] * H[0] + P[4] * H[1] + P[8] * H[2] + P[12], P[1] * H[0] + P[5] * H[1] + P[9] * H[2] + P[13], P[2] * H[0] + P[6] * H[1] + P[10] * H[2] + P[14], l[0] - lx, l[1] - sway, l[2] - dz * k2, 1, sg * 0.12, 0, out[b], out[b + 1]); trs(END[0], END[1], END[2], 0, l[3], sg * lerp(0.12, 0.3, wide * still), tmpA); mul(tmpA, TI[12 + i], tmpB); mul(tmpR, tmpB, out[12 + i]); }
   out.tool = null; if (hold && !(e > 0)) { // 늘어뜨려 들 때는 끝이 앞쪽 아래로, 전투 자세에서는 위로
-    const T = TIP[c.style] ?? TIP.side, on = c.swing >= 0; if (on) tip(T, c.swing); const cx = 0.62, cy = -0.12, cz = -0.62 + run * 0.5, R = T[0], x = on ? TOOL[0] : lerp(cx, R[1], st), y = on ? TOOL[1] : lerp(cy, R[2], st), zz = on ? TOOL[2] : lerp(cz, R[3], st), l = Math.hypot(x, y, zz) || 1; const t = (out.dir ??= new Float32Array(3)); t[0] = (x * ca - y * sa) / l; t[1] = (x * sa + y * ca) / l; t[2] = zz / l; out.tool = t;
+    const T = TIP[c.style] ?? TIP.side, on = c.swing >= 0 && c.style !== 'stomp'; if (on) tip(T, c.swing); const cx = 0.62, cy = -0.12, cz = -0.62 + run * 0.5, R = T[0], x = on ? TOOL[0] : lerp(cx, R[1], st), y = on ? TOOL[1] : lerp(cy, R[2], st), zz = on ? TOOL[2] : lerp(cz, R[3], st), l = Math.hypot(x, y, zz) || 1; const t = (out.dir ??= new Float32Array(3)); t[0] = (x * ca - y * sa) / l; t[1] = (x * sa + y * ca) / l; t[2] = zz / l; out.tool = t;
   }
   if (grip > 0) { // 왼손을 자루로 데려간다. 자세가 바뀌는 동안은 두 자리를 섞는다
     const gun = c.weapon === 'gun', m = handMatrix(out, gun, false), a = gun ? 0.33 : -0.09, b = gun ? -0.02 : 0, inv = invert(out[2]), hx = m[0] * a + m[8] * b + m[12], hy = m[1] * a + m[9] * b + m[13], hz = m[2] * a + m[10] * b + m[14], L = out[5], W = [0.012, 0.474, 0.892], g = grip, nx = lerp(L[0] * W[0] + L[4] * W[1] + L[8] * W[2] + L[12], hx, g), ny = lerp(L[1] * W[0] + L[5] * W[1] + L[9] * W[2] + L[13], hy, g), nz = lerp(L[2] * W[0] + L[6] * W[1] + L[10] * W[2] + L[14], hz, g), S = ARM[0].s;

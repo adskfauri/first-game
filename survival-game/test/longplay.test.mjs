@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Game, IDLE } from '../public/js/game.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import * as LP from '../public/js/longplay.js';
+import * as HM from '../public/js/home.js';
 
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const load = (g) => new Game({ save: copy(g.save()) });
@@ -43,7 +44,7 @@ test('보관한 물건은 재스폰이 덮어쓰지 않고, 상자 한도를 넘
 });
 test('시설: 재료를 써서 만들고, 산출물은 상한에서 멈춘다', () => {
   const g = late(6); g.t = 9; for (const k of Object.keys(LP.BASE)) { for (const [id, n] of Object.entries(LP.BASE[k].need)) g.p.inv.push({ id, n }); Object.assign(g.p, g.world.spawn); g.inB = 0; LP.build(g, k); for (let i = 0; i < 200 && !g.base[k]; i++) g.step(0.05, IDLE); assert.ok(g.base[k], k); }
-  g.rain = 1; const f = g.world.containers.find((v) => v.b === 0 && v.table === 'fridge'); f.items = []; for (let i = 0; i < 60; i++) LP.update(g, 1); assert.equal(f.items.find((i) => i.id === 'water').n, 6);
+  g.rain = 1; const f = g.world.containers.find((v) => v.b === 0 && v.table === 'fridge'); f.items = []; for (let i = 0; i < 60; i++) HM.update(g, 0, 1); assert.equal(g.town.rw, HM.RAIN_MAX);
   for (let d = 2; d < 20; d++) { g.zombies = []; day(g, d); } assert.equal(f.items.find((i) => i.id === 'potato').n, 6);
 });
 test('사건 상자는 닿을 수 있는 곳에 생기고, 치우면 길막기도 사라진다', () => {
@@ -56,7 +57,7 @@ test('저장 호환: 이전 버전 저장을 읽고, 새 상태는 왕복해도 
   day(h, 6); h.points = 3; LP.learn(h, 'pack'); LP.restock(h); const a = copy(h.save()), b = copy(new Game({ save: a }).save()); assert.deepEqual(b.lp, a.lp); assert.deepEqual(b.box, a.box); assert.deepEqual(b.drops, a.drops);
 });
 test('20일을 이어 돌려도 개체·저장 크기가 한없이 늘지 않는다', () => {
-  const g = new Game({ seed: 4 }); g.god = 1; for (let d = 1; d <= 20; d++) { for (const h of [6.9, 13, 20.9]) { g.t = Math.max(g.t, (d - 1) * 24 + h); g.p.hp = g.p.food = g.p.water = 100; g.p.infect = g.p.bleed = 0; for (let i = 0; i < 160; i++) g.step(0.05, IDLE); } }
+  const g = new Game({ seed: 4 }); g.god = 1; for (let d = 1; d <= 20; d++) { for (const h of [6.9, 13, 20.9]) { g.t = Math.max(g.t, (d - 1) * 24 + h); g.p.hp = g.p.food = g.p.water = 100; g.p.wounds = []; for (let i = 0; i < 160; i++) g.step(0.05, IDLE); } }
   assert.equal(g.p.dead ?? false, false); assert.ok(g.zombies.length <= 170, `좀비 ${g.zombies.length}`); assert.ok(g.events.length <= 6, `사건 ${g.events.length}`); assert.ok(g.log.length <= 30); const size = JSON.stringify(g.save()).length; assert.ok(size < 200000, `저장 ${size}`); console.log(`# 20일차: 좀비 ${g.zombies.length}, 사건 ${g.events.length}, 저장 ${(size / 1024).toFixed(1)}KB`);
 });
 test('오프라인 보관 목록에 모든 JS 파일이 있다', () => {

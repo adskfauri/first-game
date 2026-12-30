@@ -6,7 +6,10 @@ import { Input } from './input.js';
 import { UI } from './ui.js';
 import { World } from './world.js';
 import { clamp } from './util.js';
+import * as MV from './moves.js';
+import * as HM from './home.js';
 import { ITEMS } from './items.js';
+import * as CH from './self.js';
 import { Pace, STEPS } from './pace.js';
 import { KEY, Vault, pack, unpack, valid } from './store.js';
 
@@ -19,10 +22,10 @@ const audio = new Audio(); audio.muted = opt.mute;
 let dirty = true, game = null, renderer = null, state = 'load', last = 0, saveT = 0, saveWarn = false, uiT = 0;
 const ui = new UI({ game: () => game, act: (a, v) => act(a, v) });
 const input = new Input(document, $('#view'), (a, v) => act(a, v));
-const show = (id) => { for (const s of ['title', 'pause', 'dead']) $('#' + s).hidden = s !== id; document.body.dataset.state = state; };
+const show = (id) => { for (const s of ['title', 'make', 'pause', 'dead']) $('#' + s).hidden = s !== id; document.body.dataset.state = state; };
 
 function on(type, d, force) {
-  if (type === 'toast') ui.toast(d.m, d.bad); else if (type === 'sfx') audio.play(d); else if (type === 'shake') renderer.shake = Math.max(renderer.shake, d); else if (type === 'loot') { if (d.items.length || force) ui.openLoot(d); } else if (type === 'inv' || type === 'act') { ui.draw(); saveSoon(); } else if (type === 'place') ui.place(d); else if (type === 'save' || type === 'goal') saveSoon(); else if (type === 'dead') died(d); else if (type === 'sleep') { ui.close(); $('#sleeping').hidden = !d; }
+  if (type === 'toast') ui.toast(d.m, d.bad); else if (type === 'sfx') audio.play(d); else if (type === 'shake') renderer.shake = Math.max(renderer.shake, d); else if (type === 'loot') { if (d.items.length || force) ui.openLoot(d); } else if (type === 'inv' || type === 'act') { ui.draw(); saveSoon(); } else if (type === 'place') ui.place(d); else if (type === 'cook') ui.open('craft'); else if (type === 'save' || type === 'goal') saveSoon(); else if (type === 'dead') died(d); else if (type === 'sleep') { ui.close(); $('#sleeping').hidden = !d; }
 }
 const saveSoon = () => { saveT = Math.min(saveT, 1); };
 function save() { if (!game || game.p.dead || state === 'title') return; const t0 = performance.now(), s = game.save(); saveT = SAVE_EVERY; if (!valid(s)) return;
@@ -36,8 +39,8 @@ function died(o) { if (vault.mine()) vault.wipe(); const rec = [...(vault.get(KE
 function start(cont) {
   audio.unlock(); note(); let s = null; ui.close(); $('#sleeping').hidden = true; game = null;
   // 저장이 있는데 못 읽으면 지우지 않고 첫 화면에 남는다
-  if (cont) { for (const v of vault.list()) { try { game = new Game({ save: v.s, on }); s = v.s; if (v.k === KEY.bak) vault.keepBak(); break; } catch (e) { console.warn('저장을 읽지 못함', v.k, e); } } if (!game) { title(); return note('저장을 읽지 못했습니다. 저장 탭에서 파일로 내보내 둘 수 있습니다.'); } } else game = new Game({ on });
-  renderer.pan = [0, 0]; renderer.cam = { x: game.p.x, y: game.p.y }; renderer.reveal.clear(); renderer.decal.ver = -1; input.setSneak(false); state = 'play'; input.enabled = true; show(null); vault.claim(); save(); if (!s) ui.toast('눈을 떴다. 동네가 너무 조용하다…');
+  if (cont) { for (const v of vault.list()) { try { game = new Game({ save: v.s, on }); s = v.s; if (v.k === KEY.bak) vault.keepBak(); break; } catch (e) { console.warn('저장을 읽지 못함', v.k, e); } } if (!game) { title(); return note('저장을 읽지 못했습니다. 저장 탭에서 파일로 내보내 둘 수 있습니다.'); } } else game = new Game({ on, traits: picks });
+  renderer.pan = [0, 0]; renderer.cam = { x: game.p.x, y: game.p.y }; renderer.reveal.clear(); renderer.decal.ver = -1; input.setSneak(false); input.setAim(false); state = 'play'; input.enabled = true; show(null); vault.claim(); save(); if (!s) ui.toast('눈을 떴다. 동네가 너무 조용하다…');
   if (window.__t) window.__t.game = game;
 }
 function title() { save(); state = 'title'; input.enabled = false; game = null; bg(); saves(); ui.records(vault.get(KEY.rec) ?? []); show('title'); renew(); }
@@ -80,7 +83,7 @@ function act(a, v) {
   if (a === 'any') return audio.unlock(state === 'pause' || document.hidden); if (a === 'zoom') { renderer.zoom = clamp(renderer.zoom * (v > 0 ? 0.92 : 1.08), 0.75, 1.5); return; }
   if (a === 'esc') { if (ui.panel) ui.close(); else pause(state === 'play'); return; } if (a === 'pause') return pause(true); if (state !== 'play' || !game || game.p.dead) return;
   if (game.sleep) { if (['interact', 'shove', 'attack'].includes(a)) game.wake(); return; }
-  if (a === 'bag') ui.toggle('bag'); else if (a === 'map') ui.toggle('map'); else if (a === 'interact') { if (ui.panel) ui.loot ? ui.takeAll() : ui.close(); else game.interact(); } else if (a === 'flash') game.toggleFlash(); else if (a === 'reload') game.reload(); else if (a === 'board') game.barricade(); else if (a === 'shove') game.shove(); else if (a === 'sneak') input.setSneak(!input.sneak); else if (a.startsWith('hot')) { game.hot(+a[3]); ui.draw(); }
+  if (a === 'bag') ui.toggle('bag'); else if (a === 'map') ui.toggle('map'); else if (a === 'body') ui.toggle('body'); else if (a === 'interact') { if (ui.panel) ui.loot ? ui.takeAll() : ui.close(); else game.interact(); } else if (a === 'flash') game.toggleFlash(); else if (a === 'reload') game.reload(); else if (a === 'board') game.barricade(); else if (a === 'shove') game.shove(); else if (a === 'call') MV.call(game); else if (a === 'alt0' || a === 'alt1') HM.alt(game, +a[3]); else if (a === 'sneak') input.setSneak(!input.sneak); else if (a.startsWith('hot')) { game.hot(+a[3]); ui.draw(); }
 }
 
 // ── 화면 크기: 모바일 주소창이 접히고 펴져도 보이는 영역에 맞춘다 ──
@@ -118,8 +121,14 @@ $('#gfx').value = quality; $('#gfx').onchange = (e) => { opt.quality = e.target.
 const perf = () => { $('#perf').hidden = !opt.perf; $('#perfbtn').textContent = opt.perf ? '성능 표시 켜짐' : '성능 표시 꺼짐'; }; $('#perfbtn').onclick = () => { opt.perf = !opt.perf; vault.set(KEY.opt, opt); perf(); };
 $('#export').onclick = exportSave; $('#import').onclick = () => { if (incoming) putSave(incoming); else $('#importfile').click(); }; $('#importfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSave(f); };
 $('#continue').onclick = () => start(true);
-$('#newgame').onclick = () => { if (vault.state() !== 'none' && !$('#newgame').dataset.sure) { $('#newgame').dataset.sure = 1; $('#newgame').firstChild.textContent = '정말 새로? 기존 저장이 지워집니다'; setTimeout(() => { delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; }, 3500); return; } delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; vault.wipe(); start(false); };
-$('#resume').onclick = () => pause(false); $('#totitle').onclick = title; $('#again').onclick = () => { vault.wipe(); start(false); }; $('#d-title').onclick = title; $('#wakeup').onclick = () => game?.wake();
+$('#newgame').onclick = () => { if (vault.state() !== 'none' && !$('#newgame').dataset.sure) { $('#newgame').dataset.sure = 1; $('#newgame').firstChild.textContent = '정말 새로? 기존 저장이 지워집니다'; setTimeout(() => { delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; }, 3500); return; } delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; make(); };
+/** 새 사람 만들기. 시작을 누르기 전에는 기존 저장을 건드리지 않는다 */
+let picks = CH.legal(opt.traits);
+function cards() { const n = CH.points(picks), [a, b] = CH.traitCards(picks), box = $('#make'), y = box.scrollTop; $('#mk-good').innerHTML = a; $('#mk-bad').innerHTML = b; box.scrollTop = y; $('#mk-pt').textContent = n < 0 ? `점수가 ${-n}점 모자란다` : `남은 점수 ${n}`; $('#mk-pt').classList.toggle('lack', n < 0); $('#go').disabled = n < 0; }
+function make() { state = 'title'; game = null; ui.close(); bg(); cards(); show('make'); $('#make').scrollTop = 0; }
+$('#make').addEventListener('click', (e) => { const k = e.target.closest('[data-trait]')?.dataset.trait; if (k) { picks = CH.toggle(picks, k); cards(); $(`[data-trait=${k}]`).focus({ preventScroll: true }); } });
+$('#mk-none').onclick = () => { picks = []; cards(); }; $('#mk-back').onclick = title; $('#go').onclick = () => { opt.traits = picks; vault.set(KEY.opt, opt); vault.wipe(); start(false); };
+$('#resume').onclick = () => pause(false); $('#totitle').onclick = title; $('#again').onclick = make; $('#d-title').onclick = title; $('#wakeup').onclick = () => game?.wake();
 
 (async () => {
   sound(); perf(); navigator.storage?.persist?.().catch(() => {}); try { renderer = new Renderer($('#view'), quality in { low: 1, mid: 1, high: 1 } ? quality : 'mid'); } catch (e) { console.error(e); return fatal(e.message === 'WebGL2' ? '이 브라우저는 WebGL2를 지원하지 않습니다. 최신 Chrome이나 Safari(iOS 15 이상)로 열어 주세요.' : '그래픽을 준비하지 못했습니다.'); }
