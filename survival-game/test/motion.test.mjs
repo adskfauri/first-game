@@ -35,6 +35,12 @@ test('거리 감각: 적정 거리가 가장 아프고, 끝에 스치거나 너�
   const near = hit(0.5), best = hit(1.2), tip = hit(1.75), out = hit(2.3); assert.ok(best > near * 1.3 && best > tip * 1.6 && out === 0, [near, best, tip, out].map((v) => v.toFixed(0)).join(' '));
 });
 test('넘어진 좀비는 공격하지 못하고 잠시 뒤 일어난다', () => { const g = mk('bat'), p = g.p; g.zombie(p.x + 0.8, p.y, { st: 'chase', a: 3.1, hp: 200 }); const z = g.zombies[0]; g.knock(z); assert.ok(z.down > 1.9); go(g, 1, {}); assert.equal(p.hp, 100); assert.ok(g.fallen(z) > 0.95); go(g, 2.2, {}); assert.equal(g.fallen(z), 0); });
+test('밀치기: 뒤에 붙은 좀비 쪽으로 돌아서며 밀고, 방향에 따라 다른 확률로 넘어뜨린다', () => {
+  const rate = (za, o = {}) => { let n = 0; for (let k = 0; k < 400; k++) { const g = rate.g ??= mk('bat'), p = g.p; Object.assign(p, { stam: o.stam ?? 100, shoveCd: 0, a: 0, grab: null }); g.zombies = []; g.zombie(p.x - 0.9, p.y, { st: 'chase', a: za, hp: 200, k: o.k, stun: o.stun ?? 0 }); g.shove(); if (g.zombies[0].down > 0) n++; } return n / 400; };
+  const front = rate(0), back = rate(Math.PI), again = rate(0, { stun: 0.5 }), tired = rate(0, { stam: 20 }), brute = rate(0, { k: 'brute' });
+  assert.ok(Math.abs(front - 0.45) < 0.08 && Math.abs(back - 0.8) < 0.08 && again > front + 0.1 && tired < front - 0.1 && brute < 0.2, [front, back, again, tired, brute].join(' '));
+  const g = mk('bat'), p = g.p; g.zombie(p.x - 0.9, p.y, { st: 'x', a: 0, hp: 200, stun: 9 }); g.shove(); go(g, 0.3, {}); assert.ok(Math.cos(p.a) < -0.8, `방향 ${p.a.toFixed(2)}`);
+});
 
 const feed = (p, sec, f) => { let t = 0, i = 0; while (t < sec) { const r = f(p, i++); p.add(r, 0.002); t += r; } return p.lv; };
 test('화질 조절: 주기를 지키면 그대로, 한 번 튄 것으로는 낮추지 않는다', () => { assert.equal(feed(new Pace(), 20, () => 1 / 60), 0); assert.equal(feed(new Pace(), 20, (_, i) => (i % 200 === 7 ? 0.08 : 1 / 60)), 0); });
