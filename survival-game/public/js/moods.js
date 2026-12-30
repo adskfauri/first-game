@@ -1,8 +1,9 @@
-// 무들: 몸과 마음의 상태 13가지를 0~4단계로 나누고, 단계마다 벌칙을 준다.
+// 무들: 몸과 마음의 상태 14가지를 0~4단계로 나누고, 단계마다 벌칙을 준다.
 // 벌칙과 화면 설명은 같은 표(fx)에서 나온다. 수치를 고치면 설명도 따라 바뀐다.
 import { clamp, smooth } from './util.js';
 import { ITEMS } from './items.js';
 import * as WD from './wounds.js';
+import * as CH from './self.js';
 
 /** 벌칙 종류: [이름, 곱하는 값인가]. miss는 더하는 값(빗맞을 확률, 총은 흔들림) */
 const FX = { sp: '이동', rest: '기력 회복', use: '기력 소모', dmg: '근접 피해', swing: '휘두르는 시간', act: '손 쓰는 시간', heal: '체력 회복', miss: '빗맞음', view: '시야' };
@@ -15,6 +16,7 @@ export const MOOD = {
   lung: { ic: 'lung', n: ['숨참', '헐떡임', '지침', '기진맥진'], at: [45, 70, 85, 95], fx: { dmg: [1, 0.85, 0.7, 0.5], swing: [1, 1.1, 1.25, 1.45], miss: [0, 0.1, 0.25, 0.35] }, sub: [0, 0, 0, '달릴 수 없다'], fix: '멈춰 서서 숨을 고른다' },
   heavy: { ic: 'bag', n: ['무거움', '버거움', '과적', '짓눌림'], at: [1.001, 1.25, 1.45, 1.6], fx: { sp: [0.92, 0.8, 0.65, 0.48], rest: [0.95, 0.8, 0.6, 0.4], use: [1.15, 1.35, 1.6, 2] }, sub: [0, 0, '달릴 수 없다', '달릴 수 없고, 움직이면 체력이 준다'], fix: '짐을 버리거나 집 상자에 넣는다. 배낭을 메면 덜 무겁다' },
   pain: { ic: 'pain', n: ['가벼운 통증', '통증', '심한 통증', '극심한 통증'], at: [10, 28, 52, 78], fx: { sp: [1, 0.95, 0.88, 0.8], dmg: [1, 0.9, 0.75, 0.6], act: [1, 1.05, 1.15, 1.3] }, fix: '상처를 치료하고 진통제를 먹는다' },
+  sore: { ic: 'sore', n: ['뻐근함', '근육통', '심한 근육통', '꼼짝하기 힘듦'], at: [18, 38, 60, 82], fx: { swing: [1, 1.07, 1.16, 1.3], dmg: [1, 0.97, 0.9, 0.8], sp: [1, 1, 0.95, 0.88] }, sub: ['무리한 다음 날 온다', 0, 0, 0], fix: '덜 뛰고 덜 휘두르며 푹 잔다. 진통제가 잠깐 가려 준다' },
   panic: { ic: 'panic', n: ['불안', '긴장', '공포', '극심한 공포'], at: [15, 38, 62, 85], fx: { miss: [0, 0.05, 0.12, 0.2], view: [1, 1, 0.94, 0.86] }, sub: [0, 0, '스트레스가 쌓인다', '스트레스가 빨리 쌓인다'], fix: '놈들에게서 멀어진다. 진통제가 조금 가라앉힌다' },
   stress: { ic: 'stress', n: ['초조함', '스트레스', '심한 스트레스', '한계에 달함'], at: [25, 48, 70, 88], fx: { act: [1, 1.08, 1.18, 1.3], miss: [0, 0.03, 0.07, 0.12] }, sub: [0, 0, '잠이 덜 풀린다', '잠이 잘 안 온다'], fix: '안전한 집에서 쉬고, 자고, 만화책을 본다' },
   bored: { ic: 'bored', n: ['심심함', '지루함', '무료함', '무기력'], at: [30, 50, 70, 88], fx: { act: [1, 1, 1.05, 1.1] }, sub: [0, '우울해진다', '우울해진다', '빨리 우울해진다'], fix: '밖에 나가 움직이고, 만들고, 만화책을 본다' },
@@ -23,7 +25,7 @@ export const MOOD = {
   cold: { ic: 'cold', n: ['쌀쌀함', '추위', '심한 추위', '저체온증'], at: [32, 52, 72, 90], fx: { sp: [1, 0.96, 0.9, 0.8], rest: [1, 0.9, 0.75, 0.55], act: [1, 1.08, 1.2, 1.4] }, sub: [0, 0, 0, '체력이 준다'], fix: '실내로 들어가고, 옷을 입고, 몸을 말린다' },
 };
 const KEYS = Object.keys(MOOD), LOW = { sp: 0.45, rest: 0.2, use: 1, dmg: 0.3, swing: 1, act: 1, heal: 0, view: 0.7 };
-export const fresh = () => ({ panic: 0, stress: 0, bored: 0, sad: 0, wet: 0, cold: 0, numb: 0 });
+export const fresh = () => ({ panic: 0, stress: 0, bored: 0, sad: 0, wet: 0, cold: 0, numb: 0, strain: 0, sore: 0 });
 
 /** 상처에서 오는 통증 0~100. 진통제가 듣는 동안은 덜 아프다 */
 export function pain(p) { let s = 0; for (const w of p.wounds) s += { scratch: 7, tear: 16, bite: 30 }[w.k] * (needsCare(w) ? 1 : 0.6) + w.inf * 0.4; return clamp(s - (p.numb > 0 ? 40 : 0), 0, 100); }
@@ -32,7 +34,7 @@ const needsCare = (w) => WD.needBand(w);
 export function value(g, k) {
   const p = g.p; switch (k) {
     case 'bleed': return p.wounds.reduce((s, w) => s + w.b, 0); case 'food': return 100 - p.food; case 'water': return 100 - p.water; case 'tired': return p.fatigue; case 'lung': return 100 - p.stam;
-    case 'heavy': return g.weight() / g.cap(); case 'pain': return pain(p); default: return p[k];
+    case 'heavy': return g.weight() / g.cap(); case 'pain': return pain(p); case 'sore': return p.sore - (p.numb > 0 ? 25 : 0); default: return p[k];
   }
 }
 export function level(g, k) { const v = value(g, k), at = MOOD[k].at; let n = 0; while (n < 4 && v >= at[n]) n++; return n; }
@@ -40,7 +42,7 @@ export function level(g, k) { const v = value(g, k), at = MOOD[k].at; let n = 0;
 export function mods(g) {
   const m = { sp: 1, rest: 1, use: 1, dmg: 1, swing: 1, act: 1, heal: 1, miss: 0, view: 1 };
   for (const k of KEYS) { const n = level(g, k); if (n) for (const f in MOOD[k].fx) { const v = MOOD[k].fx[f][n - 1]; if (f === 'miss') m.miss += v; else m[f] *= v; } }
-  for (const f in LOW) m[f] = Math.max(LOW[f], m[f]); m.miss = Math.min(0.5, m.miss); return m;
+  for (const f in LOW) m[f] = Math.max(LOW[f], m[f]); m.miss = Math.min(0.5, m.miss); m.use *= CH.bodyUse(g); m.dmg *= CH.blow(g); if (g.t < g.fresh) m.rest *= 1.12; return m;
 }
 const pct = (f, v) => (f === 'miss' ? v && `${FX[f]} +${Math.round(v * 100)}%` : v !== 1 && `${FX[f]} ${v > 1 ? '+' : '-'}${Math.round(Math.abs(v - 1) * 100)}%`);
 /** 단계의 벌칙을 사람이 읽을 글로 */
@@ -62,7 +64,7 @@ const to = (v, goal, step) => v + clamp(goal - v, -step, step);
 export function tick(g, dt, h) {
   const p = g.p, inn = g.inB >= 0, was = p.panic; p.numb = Math.max(0, p.numb - h);
   // 공포: 눈에 보이는 놈들과 붙잡힘. 많이 겪을수록 무뎌진다. 초 단위로 오르고 천천히 내린다
-  if ((p.fearT = (p.fearT ?? 0) - dt) <= 0) { p.fearT = 0.25; let s = 0; if (!g.sleep) for (const z of g.zombies) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 9 && !(z.down > 0) && g.world.los(p.x, p.y, z.x, z.y)) s += (z.st === 'chase' || z.st === 'bash' ? 17 : 7) * (d < 3 ? 1.4 : 1) * (z.k === 'brute' ? 2 : 1); } p.fear = clamp(s * (1 - Math.min(0.5, g.stats.kills * 0.006)) + (p.grab ? 45 : 0) + (p.hurtT > 0 ? 20 : 0), 0, 100); }
+  if ((p.fearT = (p.fearT ?? 0) - dt) <= 0) { p.fearT = 0.25; let s = 0; if (!g.sleep) for (const z of g.zombies) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 9 && !(z.down > 0) && g.world.los(p.x, p.y, z.x, z.y)) s += (z.st === 'chase' || z.st === 'bash' ? 17 : 7) * (d < 3 ? 1.4 : 1) * (z.k === 'brute' ? 2 : 1); } p.fear = clamp(s * (1 - Math.min(0.5, g.stats.kills * 0.006)) + (p.grab ? 45 : 0) + (p.hurtT > 0 ? 20 : 0), 0, 100) * CH.mul(g, 'panic'); p.fear = Math.min(100, p.fear); }
   p.panic = to(p.panic, p.fear ?? 0, (p.fear > p.panic ? 28 : 5) * dt);
   // 스트레스: 공포가 오래가거나 굶고 아플 때 쌓이고, 안전한 집과 잠에서 풀린다
   const lv = (k) => level(g, k), bad = Math.max(0, lv('panic') - 2) * 14 + (g.sleep ? 0 : Math.max(0, lv('pain') - 1) * 1.5 + Math.max(0, lv('food') - 2) * 1.5 + Math.max(0, lv('water') - 2) * 1.5) + (g.night && !inn ? 2 : 0);
@@ -72,6 +74,7 @@ export function tick(g, dt, h) {
   // 우울: 지루함과 고생이 길어지면 깊어진다
   const gloom = Math.max(0, lv('bored') - 1) * 1.6 + Math.max(0, lv('food') - 2) + Math.max(0, lv('pain') - 1) + Math.max(0, lv('stress') - 2) * 1.2 + (g.rain > 0.4 && !g.sleep ? 0.4 : 0); p.sad = clamp(p.sad + (gloom - (g.sleep ? 2.5 : 0.7)) * h, 0, 100);
   // 젖음과 추위
+  CH.sore(g, h);
   const f = fire(g), wool = 1 - Math.min(0.6, Object.values(p.wear).reduce((s, it) => s + (ITEMS[it.id].dry ?? 0), 0)); p.wet = clamp(p.wet + ((inn ? -14 : g.rain > 0.08 ? g.rain * 55 * wool : -9) - f * 80) * h, 0, 100);
   const c = chill(g); p.cold = to(p.cold, c, (c > p.cold ? 30 + p.wet * 0.3 : 42 + f * 150) * h);
   if (was < 62 && p.panic >= 62) g.emit('panic');

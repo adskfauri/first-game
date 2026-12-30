@@ -10,8 +10,8 @@ const mk = (o = {}) => { const g = new Game({ seed: 5 }); g.zombies = []; g.rain
 const wait = (g, h, f) => { for (let i = 0; i < h * 40 && !g.p.dead; i++) { f?.(g); g.vitals(HOUR / 40, 1 / 40); } };
 const out = (g) => { Object.assign(g.p, { x: 60, y: 81 }); g.inB = -1; return g; };
 
-test('무들 13종이 모두 4단계이고, 단계가 오를수록 벌칙이 줄지 않는다', () => {
-  assert.equal(Object.keys(MD.MOOD).length, 13);
+test('무들 14종이 모두 4단계이고, 단계가 오를수록 벌칙이 줄지 않는다', () => {
+  assert.equal(Object.keys(MD.MOOD).length, 14);
   for (const [k, d] of Object.entries(MD.MOOD)) {
     assert.equal(d.n.length, 4, k); assert.equal(d.at.length, 4, k); assert.ok(d.fix, k); assert.deepEqual([...d.at].sort((a, b) => a - b), d.at);
     for (const [f, a] of Object.entries(d.fx)) { assert.equal(a.length, 4, `${k}.${f}`); const up = ['swing', 'act', 'miss', 'use'].includes(f); for (let i = 1; i < 4; i++) assert.ok(up ? a[i] >= a[i - 1] : a[i] <= a[i - 1], `${k}.${f}`); }
@@ -20,8 +20,8 @@ test('무들 13종이 모두 4단계이고, 단계가 오를수록 벌칙이 줄
 });
 test('멀쩡하면 벌칙이 없고, 모두 겹쳐도 움직일 수는 있다', () => {
   const g = mk(); assert.deepEqual(MD.list(g), []); assert.deepEqual(MD.mods(g), { sp: 1, rest: 1, use: 1, dmg: 1, swing: 1, act: 1, heal: 1, miss: 0, view: 1 });
-  Object.assign(g.p, { food: 0, water: 0, fatigue: 100, stam: 0, panic: 100, stress: 100, bored: 100, sad: 100, wet: 100, cold: 100 }); g.p.wounds = Array.from({ length: 5 }, () => WD.wound('bite', 'arm')); g.p.inv.push({ id: 'plank', n: 40 });
-  assert.equal(MD.list(g).length, 13); assert.ok(MD.list(g).every((m) => m.n === 4), JSON.stringify(MD.list(g))); const m = MD.mods(g); assert.ok(m.sp >= 0.45 && m.dmg >= 0.3 && m.miss <= 0.5);
+  Object.assign(g.p, { food: 0, water: 0, fatigue: 100, stam: 0, panic: 100, stress: 100, bored: 100, sad: 100, wet: 100, cold: 100, sore: 100 }); g.p.wounds = Array.from({ length: 5 }, () => WD.wound('bite', 'arm')); g.p.inv.push({ id: 'plank', n: 40 });
+  assert.equal(MD.list(g).length, 14); assert.ok(MD.list(g).every((m) => m.n === 4), JSON.stringify(MD.list(g))); const m = MD.mods(g); assert.ok(m.sp >= 0.45 && m.dmg >= 0.3 && m.miss <= 0.5);
 });
 test('지치면 공격력이 절반, 더 느리게 휘두른다', () => { const g = mk({ stam: 3 }); assert.equal(MD.mods(g).dmg, 0.5); assert.ok(MD.mods(g).swing > 1.4); g.p.stam = 60; assert.equal(MD.mods(g).dmg, 1); });
 test('공포: 쫓기면 오르고, 벗어나면 가라앉는다. 많이 잡아 본 사람은 덜 겁낸다', () => {

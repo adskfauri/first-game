@@ -2,6 +2,7 @@
 // 바이러스 상태(p.virus)는 화면 어디에도 직접 보여 주지 않는다. 화면은 symptoms()만 읽는다.
 import { clamp } from './util.js';
 import { ITEMS, makeItem } from './items.js';
+import * as CH from './self.js';
 
 /** virus: 바이러스가 옮을 확률, bleed: 처음 출혈 단계, heal: 붕대를 감고 아물기까지 시간, dirty: 곪기 쉬운 정도 */
 export const KIND = {
@@ -58,7 +59,7 @@ export function sum(p) { let b = 0, f = 0; for (const w of p.wounds) { b += w.b;
 
 // ── 시간 경과 ──
 export function tick(g, h) {
-  const p = g.p, care = 1 + 0.1 * (g.perk?.heal ?? 0);
+  const p = g.p, care = 1 + 0.1 * (g.perk?.heal ?? 0) + 0.04 * CH.lv(g, 'aid');
   for (const w of p.wounds) {
     w.age += h; w.clean = Math.max(0, w.clean - h); if (w.b && w.k === 'scratch' && w.age > 1) w.b = 0; // 긁힌 상처는 한 시간이면 저절로 멎는다
     if (w.band) { const d = w.dirt; w.dirt += h / BAND[w.band]; if (d < 1 && w.dirt >= 1) g.toast(`${PARTS[w.part]} 붕대가 더러워졌다 — 갈아야 한다`, 1); }
