@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "혼자 살아남기: 마지막 동네",
+  "short_name": "마지막 동네",
+  "description": "무너진 동네에서 혼자 파밍하고, 숨고, 버티는 1인 생존 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0c0c",
+  "theme_color": "#0b0c0c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

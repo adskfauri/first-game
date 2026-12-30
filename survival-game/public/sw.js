@@ -1,13 +1,14 @@
 // 신호가 끊긴 곳에서 다시 열어도 이어하기가 되도록 파일을 기기에 둔다.
-// 네트워크 우선: 연결되면 항상 최신 파일을 쓰고, 실패하거나 4초 넘게 걸릴 때만 보관본을 쓴다.
-const CACHE = 'last-neighborhood-files';
-const FILES = ['./', 'style.css', 'icon.svg', ...['audio', 'game', 'human', 'input', 'items', 'longplay', 'main', 'mesh', 'render', 'shaders', 'ui', 'util', 'world'].map((n) => `js/${n}.js`)];
-self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// 한 판본의 파일을 통째로 받아 두고 그 묶음으로만 연다. 신호가 약해도 새 파일과 옛 파일이 섞이지 않는다.
+// 새 판본은 뒤에서 다 받은 뒤 첫 화면에서 바꾼다(main.js). VERSION은 npm run build가 파일 내용으로 적는다.
+const VERSION = '0af0566a66a7';
+const PRE = 'last-neighborhood-', CACHE = PRE + VERSION;
+const FILES = ['./', 'style.css', 'icon.svg', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', ...['audio', 'game', 'human', 'input', 'items', 'longplay', 'main', 'materials', 'mesh', 'render', 'shaders', 'skin', 'store', 'ui', 'util', 'world'].map((n) => `js/${n}.js`)];
+const URLS = new Set(FILES.map((f) => new URL(f, self.registration.scope).href)), ROOT = new URL('./', self.registration.scope).href;
+self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k.startsWith(PRE) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('message', (e) => { if (e.data === 'use') self.skipWaiting(); });
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  const saved = () => caches.match(e.request, { ignoreSearch: true });
-  const net = fetch(e.request).then((r) => { if (r.ok && !r.redirected) { const c = r.clone(); e.waitUntil(caches.open(CACHE).then((k) => k.put(e.request.url.split('?')[0], c))); } return r; });
-  const late = new Promise((ok) => setTimeout(ok, 4000)).then(saved).then((r) => r ?? net);
-  e.respondWith(Promise.race([net, late]).catch(async () => (await saved()) ?? Response.error()));
+  if (e.request.method !== 'GET') return; let url = e.request.url.split(/[?#]/)[0]; if (url === ROOT + 'index.html') url = ROOT; if (!URLS.has(url)) return;
+  e.respondWith(caches.open(CACHE).then((c) => c.match(url)).then((r) => r ?? fetch(e.request)));
 });

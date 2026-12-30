@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, IDLE, HOUR, NOISE, BOARD_HP } from '../public/js/game.js';
+import { Game, IDLE, HOUR, NOISE, BOARD_HP, BLEED_WINDOW } from '../public/js/game.js';
+import { pose, JOINTS, NB } from '../public/js/human.js';
 
 const mk = (on) => { const g = new Game({ seed: 11, on }); g.zombies = []; return g; };
 const run = (g, sec, inp = IDLE) => { for (let i = 0; i < sec / 0.05 && !g.p.dead; i++) g.step(0.05, inp); };
@@ -37,4 +38,40 @@ test('굶주림·탈수·출혈·감염이 각각 사망 원인으로 기록된�
 });
 test('저장 → 불러오기에서 상태가 유지된다', () => {
   const g = new Game({ seed: 9 }); g.give({ id: 'axe', n: 1, dur: 40 }); g.world.doors[0].boards = 2; g.world.doors[0].bhp = 370; g.world.containers[3].searched = true; g.world.containers[3].items = []; const h = new Game({ save: JSON.parse(JSON.stringify(g.save())) }); assert.equal(h.p.weapon.id, 'axe'); assert.equal(h.world.doors[0].boards, 2); assert.equal(h.world.containers[3].searched, true); assert.equal(h.zombies.length, g.zombies.length); assert.equal(h.seed, g.seed); assert.deepEqual(h.world.containers[9].items, g.world.containers[9].items);
+});
+
+test('출혈: 마지막으로 맞은 뒤 45초 안에는 출혈만으로 죽지 않는다', () => {
+  for (const hp of [1, 3, 8, 20, 40, 100]) for (const bleed of [1, 2, 3]) {
+    const g = mk(); Object.assign(g.p, { hp, bleed, bleedT: BLEED_WINDOW });
+    assert.ok(g.bleedLeft() >= 45); run(g, 44); assert.ok(!g.p.dead, `체력 ${hp}, ${bleed}단계`);
+    run(g, hp / (bleed * 0.24) + 5); assert.ok(g.p.dead, `치료하지 않으면 결국 쓰러진다: 체력 ${hp}, ${bleed}단계`);
+  }
+});
+
+test('출혈: 남은 시간은 저장되고, 이 값이 없던 옛 저장은 45초로 시작한다', () => {
+  const g = mk(); Object.assign(g.p, { bleed: 2, bleedT: 20 }); const s = JSON.parse(JSON.stringify(g.save()));
+  assert.equal(new Game({ save: s }).p.bleedT, 20); delete s.p.bleedT; assert.equal(new Game({ save: s }).p.bleedT, 45); s.p.bleed = 0; assert.equal(new Game({ save: s }).p.bleedT, 0);
+});
+
+test('걸음: 디딘 발은 땅에서 밀리지 않고, 새 값이 없어도 자세가 깨지지 않는다', () => {
+  const at = (m, p) => [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]), out = Array.from({ length: NB }, () => new Float32Array(16));
+  for (const [gait, speed] of [[3.3, 2.35], [2.35, 4.3], [4.2, 1.2]]) for (const dir of [0, 1.57, 3.14]) {
+    let slip = 0, x = 0, last = null; const mx = Math.cos(dir), my = Math.sin(dir);
+    for (let i = 0; i < 300; i++) {
+      x += speed / 60; pose({ x: x * mx, y: x * my, z: 0, a: 0, mx, my, phase: x * gait, gait, speed, run: gait < 3, sneak: gait > 4, time: 0, seed: 0.3, swing: -1, weapon: null }, out);
+      const pt = [12, 13].flatMap((b) => [-0.05, 0.13].map((q) => at(out[b], [q, JOINTS[b][1], 0])));
+      if (last) { const d = pt.map((q, k) => (q[2] < 0.006 && last[k][2] < 0.006 ? Math.hypot(q[0] - last[k][0], q[1] - last[k][1]) : 9)), m = Math.min(...d); if (m < 9) slip += m; } last = pt;
+    }
+    assert.ok(slip / x < 0.12, `${gait} ${dir}: ${(slip / x).toFixed(2)}m/m`);
+  }
+  for (const zombie of [false, true]) for (const fall of [0, 0.5, 1]) { pose({ x: 1, y: 1, z: 0, a: 1, phase: 1, speed: 1, time: 1, seed: 0.4, swing: 0.3, atk: 0.4, fall, zombie, weapon: null }, out); assert.ok(out.every((m) => m.every(Number.isFinite))); }
+});
+
+test('추격: 가구나 차 모서리에 걸린 좀비가 제자리에 남지 않는다', () => {
+  // 고치기 전에 50초가 지나도 못 빠져나오던 자리들
+  for (const [seed, zx, zy, px, py] of [[38, 14.50, 60.77, 16.3, 53.9], [38, 15.74, 60.77, 16.3, 53.9], [38, 15.25, 60.77, 16.3, 53.9], [64, 14.97, 58.50, 8.7, 58.4], [87, 11.31, 109.73, 12.9, 111.9], [133, 12.29, 109.73, 13.6, 112.3], [156, 101.11, 92.37, 96.2, 86.2]]) {
+    const g = new Game({ seed }); g.zombies = []; Object.assign(g.p, { x: px, y: py }); for (const d of g.world.doors) d.open = true; g.zombie(zx, zy, { st: 'chase' }); const z = g.zombies[0]; let far = 0;
+    for (let i = 0; i < 400; i++) { z.lost = 5; if (z.st !== 'bash') z.st = 'chase'; Object.assign(g.p, { hp: 100, x: px, y: py, grab: null }); g.updateZombies(0.05); far = Math.max(far, Math.hypot(z.x - zx, z.y - zy)); }
+    assert.ok(far > 1.5 || Math.hypot(z.x - px, z.y - py) < 1.1, `시드 ${seed}: ${far.toFixed(2)}m`);
+  }
 });
