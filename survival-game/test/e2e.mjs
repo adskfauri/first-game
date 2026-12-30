@@ -1,14 +1,15 @@
 // 헤드리스 Chromium 통합 검증. 실제 키보드·마우스·터치 입력으로 진행하고, 먼 거리·긴 시간은 ?test 훅으로 건너뛴다.
 // 실행: node test/e2e.mjs   (playwright가 설치된 환경 필요. SHOTS=1이면 test/shots/에 화면 저장)
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../scripts/serve.mjs';
 
 const require = createRequire(import.meta.url), { chromium } = require('playwright');
 const shots = join(dirname(fileURLToPath(import.meta.url)), 'shots'); if (process.env.SHOTS) mkdirSync(shots, { recursive: true });
-const { server, port } = await serve(), results = [], problems = [];
+let next = null; // 새 판본 흉내
+const { server, port } = await serve(0, (file, body) => (next && file.endsWith('sw.js') ? String(body).replace(/VERSION = '[^']*'/, `VERSION = '${next}'`) : body)), results = [], problems = [];
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const only = process.argv.slice(2); // 시나리오 이름 일부를 주면 그것만 실행
 const DESK = { viewport: { width: 1280, height: 720 } }, PORT = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, IPAD = (w, h) => ({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15' }), LAND = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true };
@@ -137,6 +138,29 @@ await Promise.all([
     // 저장이 깨졌을 때 예비본으로 복원
     await g(() => { __t.save(); const s = localStorage.getItem('last-neighborhood:save'); __t.title(); localStorage.setItem('last-neighborhood:backup', s); localStorage.setItem('last-neighborhood:save', s.slice(0, 200)); __t.title(); }); await page.tap('#continue'); check('저장이 깨지면 예비본으로 이어한다', await until(() => __t.state === 'play' && __t.game.points === 7));
   })),
+  scenario('저장 관리', PORT, async (T) => {
+    const { page, check, g, until, overflow, ready, light } = T, K = 'last-neighborhood:save'; const none = (n, v) => check(n, !v.length, v.join());
+    const tabs = []; for (const t of ['how', 'tip', 'rec', 'save']) { await page.tap(`[data-info=${t}]`); tabs.push(await g(() => [...document.querySelectorAll('.info section')].filter((e) => e.offsetHeight).map((e) => e.dataset.for).join('+'))); } check('탭마다 한 가지만 보인다', tabs.join() === 'how,tip,rec,save', tabs.join());
+    await page.tap('[data-info=save]'); check('저장이 없으면 내보내기가 꺼진다', await page.isDisabled('#export')); none('저장 탭 넘침 없음', await overflow());
+    await page.tap('#newgame'); await until(() => __t.state === 'play'); await g(() => { __t.game.t = 60; __t.game.points = 4; __t.title(); });
+    // 내보내기 → 가져오기. 공유 창이 없는 브라우저의 내려받기 경로
+    await g(() => { navigator.canShare = () => false; }); const [dl] = await Promise.all([page.waitForEvent('download'), page.tap('#export')]), file = await dl.path(); check('내보낸 파일 이름', dl.suggestedFilename() === 'last-neighborhood-day3.json', dl.suggestedFilename());
+    const pick = async (f) => { const [c] = await Promise.all([page.waitForEvent('filechooser'), page.tap('#import')]); await c.setFiles(f); };
+    await pick({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); check('엉뚱한 파일은 이유를 알리고 저장은 그대로', await until(() => /가져오지 못했습니다/.test(document.querySelector('#savestate').textContent)) && await page.isVisible('#continue'));
+    await g((k) => { const s = JSON.parse(localStorage.getItem(k)); s.t = 200; localStorage.setItem(k, JSON.stringify(s)); __t.title(); }, K); await pick({ name: 's.json', mimeType: 'application/json', buffer: readFileSync(file) }); check('지금 저장이 있으면 한 번 더 묻는다', await until(() => /바꾸기/.test(document.querySelector('#import').textContent)) && await g((k) => JSON.parse(localStorage.getItem(k)).t === 200, K)); none('확인 중 넘침 없음', await overflow());
+    await page.tap('#import'); check('가져온 저장으로 바뀐다', await g((k) => JSON.parse(localStorage.getItem(k)).t === 60, K)); await page.tap('#continue'); check('가져온 저장으로 이어하기', await until(() => __t.state === 'play' && __t.game.points === 4 && __t.game.day === 3));
+    // 성능 표시
+    await g(() => __t.act('pause')); await page.tap('#perfbtn'); none('일시정지 넘침 없음', await overflow()); await page.tap('#resume'); check('성능 표시 켜기', await until(() => /fps/.test(document.querySelector('#perf').textContent) && !document.querySelector('#perf').hidden));
+    // 같은 저장을 두 창에서 열기
+    const two = await page.context().newPage(); await two.goto(page.url()); await two.waitForFunction(() => window.__t?.state === 'title'); await two.tap('#continue'); await two.waitForFunction(() => __t.state === 'play'); await page.bringToFront(); check('다른 창이 이어 하면 이 창은 물러난다', await until(() => __t.state === 'title' && !document.querySelector('#note').hidden)); await two.evaluate(() => { __t.game.points = 9; __t.save(); }); check('나중 창의 저장이 남는다', await g((k) => JSON.parse(localStorage.getItem(k)).lp.pt === 9, K)); await two.close();
+    // 못 읽는 저장: 알리고, 새 캐릭터 한 번으로는 지우지 않는다
+    await g((k) => { localStorage.setItem(k, '{"v":1,"깨짐'); localStorage.removeItem('last-neighborhood:backup'); __t.title(); }, K); check('깨진 저장을 알린다', await page.isVisible('#note') && !(await page.isVisible('#continue')) && !(await page.isDisabled('#export'))); await page.tap('#newgame'); check('깨진 저장도 묻고 지운다', await g((k) => __t.state === 'title' && localStorage.getItem(k) !== null, K));
+    await g((k) => { localStorage.setItem(k, '{"v":99}'); __t.title(); }, K); check('더 새로운 저장은 따로 알린다', /새로운/.test(await page.textContent('#note')));
+    // 새 판본: 뒤에서 받아 첫 화면에서만 바꾼다
+    await g((k) => { localStorage.removeItem(k); }, K); await page.reload(); await ready(); await light(); await g(() => navigator.serviceWorker.ready); await until(() => navigator.serviceWorker.controller); const c0 = await g(() => caches.keys()); check('오프라인 준비 안내', await until(() => /인터넷 없이도/.test(document.querySelector('#offline').textContent)) && c0.length === 1, c0.join());
+    await page.tap('#newgame'); await until(() => __t.state === 'play'); next = 'e2e-next'; await g(async () => { window.keep = 1; const r = await navigator.serviceWorker.getRegistration(); await r.update(); }); check('하는 중에는 받아 두기만 한다', await until(async () => !!(await navigator.serviceWorker.getRegistration()).waiting) && await g(() => window.keep === 1 && __t.state === 'play'));
+    await g(() => __t.title()); check('첫 화면으로 나오면 새 판본으로 바뀐다', await until(() => window.keep === undefined && window.__t?.state === 'title', null, 40000)); const c1 = await g(() => caches.keys()); check('옛 묶음은 지운다', c1.length === 1 && /e2e-next/.test(c1[0]), c1.join()); check('바뀐 뒤 이어하기', await page.isVisible('#continue'));
+  }),
 ]);
 await browser.close(); server.close();
 console.log(`\n콘솔 오류·경고 ${problems.length}건`); problems.forEach((p) => console.log('  ' + p));

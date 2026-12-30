@@ -1,21 +1,21 @@
 // 시작점: 화면 전환, 게임 루프, 저장
-import { Game } from './game.js';
+import { Game, IDLE } from './game.js';
 import { Renderer } from './render.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { World } from './world.js';
 import { clamp } from './util.js';
+import { ITEMS } from './items.js';
+import { KEY, Vault, pack, unpack, valid } from './store.js';
 
 const $ = (s) => document.querySelector(s);
-const KEY = { save: 'last-neighborhood:save', bak: 'last-neighborhood:backup', rec: 'last-neighborhood:records', opt: 'last-neighborhood:options' };
-// 사생활 보호 모드 등에서 저장소가 막혀도 게임은 돌아가야 한다
-const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch { /* 저장소 없음 */ } } };
-const qs = new URLSearchParams(location.search), opt = { mute: false, quality: null, ...store.get(KEY.opt) };
+const vault = new Vault(() => localStorage);
+const qs = new URLSearchParams(location.search), opt = { mute: false, quality: null, perf: false, ...vault.get(KEY.opt) };
 const quality = qs.get('q') ?? opt.quality ?? (matchMedia('(pointer: coarse)').matches ? 'mid' : 'high');
 
 const audio = new Audio(); audio.muted = opt.mute;
-let bakAt = 0, dirty = true, game = null, renderer = null, state = 'load', last = 0, saveT = 0, saveWarn = false, uiT = 0;
+let dirty = true, game = null, renderer = null, state = 'load', last = 0, saveT = 0, saveWarn = false, uiT = 0;
 const ui = new UI({ game: () => game, act: (a, v) => act(a, v) });
 const input = new Input(document, $('#view'), (a, v) => act(a, v));
 const show = (id) => { for (const s of ['title', 'pause', 'dead']) $('#' + s).hidden = s !== id; document.body.dataset.state = state; };
@@ -24,24 +24,45 @@ function on(type, d, force) {
   if (type === 'toast') ui.toast(d.m, d.bad); else if (type === 'sfx') audio.play(d); else if (type === 'shake') renderer.shake = Math.max(renderer.shake, d); else if (type === 'loot') { if (d.items.length || force) ui.openLoot(d); } else if (type === 'inv' || type === 'act') { ui.draw(); saveSoon(); } else if (type === 'place') ui.place(d); else if (type === 'save' || type === 'goal') saveSoon(); else if (type === 'dead') died(d); else if (type === 'sleep') { ui.close(); $('#sleeping').hidden = !d; }
 }
 const saveSoon = () => { saveT = Math.min(saveT, 1); };
-function save() { if (!game || game.p.dead || state === 'title') return; saveT = SAVE_EVERY; const s = game.save(); if (!valid(s)) return;
-  // 1분마다 직전 저장을 예비본으로 남긴다. 쓰는 도중 꺼지거나 깨져도 되돌아갈 곳이 있다
-  if (Date.now() - bakAt > 60000) { const old = store.get(KEY.save); if (valid(old)) { store.set(KEY.bak, old); bakAt = Date.now(); } }
-  if (store.set(KEY.save, s)) savedAt = Date.now(); else if (!saveWarn) { saveWarn = true; ui.toast('저장 공간이 막혀 있어 저장할 수 없다', 1); } }
-const SAVE_EVERY = 5; let savedAt = 0;
-const valid = (s) => !!s && s.v === 1 && [s.t, s.seed, s.p?.x, s.p?.y, s.p?.hp].every(Number.isFinite) && s.p.hp > 0 && [s.box, s.doors, s.z, s.p.inv].every(Array.isArray);
-/** 읽을 수 있는 가장 최근 저장 */
-const loadable = () => [KEY.save, KEY.bak].map(store.get).find(valid) ?? null;
-const wipe = () => { store.del(KEY.save); store.del(KEY.bak); bakAt = 0; };
-function died(o) { wipe(); const rec = [...(store.get(KEY.rec) ?? []), o].sort((a, b) => b.hours - a.hours || b.kills - a.kills).slice(0, 10); store.set(KEY.rec, rec); setTimeout(() => { if (game?.over !== o) return; state = 'dead'; show('dead'); ui.dead(o); }, qs.has('test') ? 300 : 2600); }
+function save() { if (!game || game.p.dead || state === 'title') return; const t0 = performance.now(), s = game.save(); saveT = SAVE_EVERY; if (!valid(s)) return;
+  const got = vault.write(s); vault.ms = performance.now() - t0; if (got === 'ok') savedAt = Date.now(); else if (got === 'lost') handover(); else if (!saveWarn) { saveWarn = true; ui.toast('저장 공간이 막혀 있어 저장할 수 없다', 1); } }
+/** 다른 창이 이어 하기 시작했다. 이 창이 덮어쓰지 않게 물러난다 */
+function handover() { ui.close(); $('#sleeping').hidden = true; audio.suspend(); game = null; title(); note('다른 창에서 이어 하고 있어 이 창은 멈췄습니다.'); }
+addEventListener('storage', (e) => { if (e.key === KEY.own && game && !game.p.dead && !vault.mine()) handover(); });
+const SAVE_EVERY = 5; let savedAt = 0; vault.ms = 0;
+const note = (m) => { $('#note').textContent = m ?? ''; $('#note').hidden = !m; };
+function died(o) { if (vault.mine()) vault.wipe(); const rec = [...(vault.get(KEY.rec) ?? []), o].sort((a, b) => b.hours - a.hours || b.kills - a.kills).slice(0, 10); vault.set(KEY.rec, rec); setTimeout(() => { if (game?.over !== o) return; state = 'dead'; show('dead'); ui.dead(o); }, qs.has('test') ? 300 : 2600); }
 function start(cont) {
-  audio.unlock(); let s = null; ui.close(); $('#sleeping').hidden = true; game = null;
+  audio.unlock(); note(); let s = null; ui.close(); $('#sleeping').hidden = true; game = null;
   // 저장이 있는데 못 읽으면 지우지 않고 첫 화면에 남는다
-  if (cont) { for (const k of [KEY.save, KEY.bak]) { const v = store.get(k); if (!valid(v)) continue; try { game = new Game({ save: v, on }); s = v; break; } catch (e) { console.warn('저장을 읽지 못함', k, e); } } if (!game) { ui.toast('저장을 읽지 못했다', 1); return title(); } } else game = new Game({ on });
-  renderer.pan = [0, 0]; renderer.cam = { x: game.p.x, y: game.p.y }; renderer.reveal.clear(); renderer.decal.ver = -1; input.setSneak(false); state = 'play'; input.enabled = true; show(null); save(); if (!s) ui.toast('눈을 떴다. 동네가 너무 조용하다…');
+  if (cont) { for (const v of vault.list()) { try { game = new Game({ save: v.s, on }); s = v.s; if (v.k === KEY.bak) vault.keepBak(); break; } catch (e) { console.warn('저장을 읽지 못함', v.k, e); } } if (!game) { title(); return note('저장을 읽지 못했습니다. 저장 탭에서 파일로 내보내 둘 수 있습니다.'); } } else game = new Game({ on });
+  renderer.pan = [0, 0]; renderer.cam = { x: game.p.x, y: game.p.y }; renderer.reveal.clear(); renderer.decal.ver = -1; input.setSneak(false); state = 'play'; input.enabled = true; show(null); vault.claim(); save(); if (!s) ui.toast('눈을 떴다. 동네가 너무 조용하다…');
   if (window.__t) window.__t.game = game;
 }
-function title() { save(); state = 'title'; input.enabled = false; game = null; bg(); const s = loadable(); $('#continue').hidden = !s; if (s) $('#continue small').textContent = `${Math.floor(s.t / 24) + 1}일차 · 처치 ${s.stats.kills}`; $('#newgame').classList.toggle('main', !s); ui.records(store.get(KEY.rec) ?? []); show('title'); }
+function title() { save(); state = 'title'; input.enabled = false; game = null; bg(); saves(); ui.records(vault.get(KEY.rec) ?? []); show('title'); renew(); }
+/** 첫 화면의 이어하기와 저장 탭 */
+const dayOf = (s) => `${Math.floor(s.t / 24) + 1}일차 · 처치 ${s.stats?.kills ?? 0}`; let incoming = null;
+function saves() {
+  const k = vault.state(), s = k === 'ok' ? vault.list()[0].s : null; $('#continue').hidden = !s; if (s) $('#continue small').textContent = dayOf(s); $('#newgame').classList.toggle('main', !s); incoming = null; $('#import').textContent = '가져오기'; $('#export').disabled = k === 'none';
+  $('#savestate').textContent = { none: '이 기기에 저장이 없습니다.', ok: s && `이 기기의 저장: ${dayOf(s)}`, newer: '더 새로운 게임에서 만든 저장이라 열 수 없습니다. 게임을 새로 고쳐 주세요.', broken: '저장이 깨져 열 수 없습니다. 내보내기로 원본을 꺼내 둘 수 있습니다.' }[k]; note(k === 'newer' || k === 'broken' ? $('#savestate').textContent : '');
+}
+async function exportSave() {
+  const text = pack(vault); if (!text) return; const s = vault.list()[0]?.s, name = `last-neighborhood-${s ? `day${Math.floor(s.t / 24) + 1}` : 'broken'}.json`, file = new File([text], name, { type: 'application/json' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function importSave(file) {
+  // 실제로 불러와 잠깐 돌려 본 저장만 받는다
+  let s; try { if (file.size > 4e6) throw new Error('파일이 너무 크다'); s = unpack(await file.text(), ITEMS); try { const g = new Game({ save: structuredClone(s) }); for (let i = 0; i < 5; i++) g.step(0.05, IDLE); g.objective(); if (!valid(JSON.parse(JSON.stringify(g.save())))) throw 0; } catch { throw new Error('저장 파일이 깨졌다'); } } catch (e) { return void ($('#savestate').textContent = `가져오지 못했습니다: ${e.message}`); }
+  if (state !== 'title') return; if (vault.state() === 'none') return putSave(s); incoming = s; $('#savestate').textContent = `가져올 저장: ${dayOf(s)}. 바꾸면 이 기기의 지금 저장은 지워집니다.`; $('#import').textContent = '이 저장으로 바꾸기';
+}
+function putSave(s) { const old = [KEY.save, KEY.bak].map((k) => [k, vault.raw(k)]); vault.claim(); vault.wipe(); const ok = vault.write(s) === 'ok'; if (!ok) for (const [k, v] of old) if (v !== null) vault.put(k, v); saves(); $('#savestate').textContent = ok ? `가져왔습니다: ${dayOf(s)}` : '저장 공간이 막혀 있어 가져오지 못했습니다.'; }
+/** 새 판본을 다 받아 두었으면 첫 화면에서만 바꾼다. 하던 판은 끊지 않는다 */
+let reg = null; const renew = () => { if (state === 'title') reg?.waiting?.postMessage('use'); };
+async function offline() {
+  const sw = navigator.serviceWorker, say = (m) => { $('#offline').textContent = m; }; if (!sw) return say('이 브라우저에서는 인터넷이 있어야 열립니다.'); const had = !!sw.controller; let done = false; sw.addEventListener('controllerchange', () => { if (had && !done && state === 'title') { done = true; location.reload(); } });
+  try { reg = await sw.register('sw.js', { updateViaCache: 'none' }); } catch { return say('오프라인 준비를 하지 못했습니다.'); } const watch = () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && sw.controller) renew(); }); }; watch(); reg.addEventListener('updatefound', watch); renew(); await sw.ready; say('인터넷 없이도 열 수 있습니다.');
+}
 /** 첫 화면 배경: 해 질 녘 집 앞 골목 */
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let back = null; function bg() {
   // 가로등 아래 혼자 선 사람과 어둠에서 다가오는 놈들
@@ -51,7 +72,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let back = 
 /** 첫 화면에서 글자와 메뉴를 피해 인물이 서는 자리(화면 오른쪽 u, 아래쪽 v) */
 function stage() { const a = renderer.w / renderer.h, [u, v] = a < 1 ? [0, renderer.cssW < 480 ? -1.4 : 0.6] : renderer.cssH < 480 ? [5, -1.6] : [5.2, -0.6], r = calm ? 0 : 1; renderer.pan = [u * 0.707 - v * 0.95 + r * Math.sin(back.now * 0.07) * 0.8, -u * 0.707 - v * 0.95 + r * Math.sin(back.now * 0.045 + 1) * 0.6]; }
 function pause(v) {
-  if (v && state === 'play' && game && !game.p.dead) { state = 'pause'; input.reset(); ui.close(); save(); audio.suspend(); dirty = true; $('#savedat').textContent = savedAt ? `${game.day}일차 ${Math.floor(game.hour)}시 · ${new Date(savedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}에 저장됨` : '저장할 수 없는 브라우저입니다'; show('pause'); } else if (!v && state === 'pause') { state = 'play'; last = performance.now(); input.reset(); show(null); audio.unlock(); }
+  if (v && state === 'play' && game && !game.p.dead) { state = 'pause'; input.reset(); ui.close(); save(); if (!game) return; audio.suspend(); dirty = true; $('#savedat').textContent = savedAt ? `${game.day}일차 ${Math.floor(game.hour)}시 · ${new Date(savedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}에 저장됨` : '저장할 수 없는 브라우저입니다'; show('pause'); } else if (!v && state === 'pause') { state = 'play'; last = performance.now(); input.reset(); show(null); audio.unlock(); }
 }
 
 function act(a, v) {
@@ -74,30 +95,33 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) away(
 // ── 루프 ──
 let slow = 0, fast = 0;
 function loop(now) {
-  requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; const dt = clamp(raw, 0.001, 0.05); if (state === 'title' && back) { back.now += dt; back.p.phase = 0; stage(); for (const z of back.zombies) z.vis = 1; back.reveal = true; try { renderer.frame(back, dt); } catch (e) { crash(e); } return; }
+  requestAnimationFrame(loop); const raw = (now - last) / 1000, t0 = performance.now(); last = now; const dt = clamp(raw, 0.001, 0.05); if (state === 'title' && back) { back.now += dt; back.p.phase = 0; stage(); for (const z of back.zombies) z.vis = 1; back.reveal = true; try { renderer.frame(back, dt); } catch (e) { crash(e); } return; }
   if (!game) return; if (state === 'play' || (state === 'dead' && game.p.dead)) {
     const inp = input.read(game, renderer, dt); if (ui.panel) { inp.attack = false; } for (let left = clamp(raw, 0.001, 0.25); left > 0.0005 && game; left -= 0.05) game.tick(Math.min(left, 0.05), inp); audio.update(game); ui.hud(game, renderer, dt); if (ui.panel && (uiT -= dt) < 0) { uiT = 0.5; const l = ui.loot; if (l && Math.hypot(l.x - game.p.x, l.y - game.p.y) > 3.2) ui.close(); }
-    if ((saveT -= dt) < 0) save();
+    if ((saveT -= dt) < 0) { save(); if (!game) return; }
     // 느린 기기에서는 해상도를 스스로 낮춘다
     if (raw > 0.03 && raw < 0.5) slow++; else fast++; if (slow + fast > 90) { if (slow > 60) { if (renderer.fx) renderer.fx = false; else if (renderer.scale > 0.55) { renderer.scale *= 0.82; resize(); } } slow = fast = 0; }
   }
   // 멈춘 동안에는 바뀔 때만 다시 그려 배터리를 아낀다
   if (state === 'pause') { if (!dirty) return; dirty = false; }
   try { renderer.frame(game, state === 'pause' ? 0.0001 : dt); } catch (e) { crash(e); }
+  if (opt.perf && state === 'play' && raw < 5) ui.perf(raw * 1000, performance.now() - t0, renderer, game, vault);
 }
 let crashed = false; function crash(e) { if (crashed) return; crashed = true; console.error(e); fatal('그래픽 오류가 났습니다. 새로고침해 주세요.'); }
 function fatal(m) { $('#loading').hidden = false; $('#loading p').textContent = m; $('#bar').hidden = true; }
 
 function sound() { $('#sound').textContent = audio.muted ? '소리 꺼짐' : '소리 켜짐'; $('#sound2').textContent = $('#sound').textContent; }
-for (const id of ['#sound', '#sound2']) $(id).onclick = () => { audio.unlock(state === 'pause'); audio.mute(!audio.muted); opt.mute = audio.muted; store.set(KEY.opt, opt); sound(); };
-$('#gfx').value = quality; $('#gfx').onchange = (e) => { opt.quality = e.target.value; store.set(KEY.opt, opt); save(); location.reload(); };
+for (const id of ['#sound', '#sound2']) $(id).onclick = () => { audio.unlock(state === 'pause'); audio.mute(!audio.muted); opt.mute = audio.muted; vault.set(KEY.opt, opt); sound(); };
+$('#gfx').value = quality; $('#gfx').onchange = (e) => { opt.quality = e.target.value; vault.set(KEY.opt, opt); save(); location.reload(); };
+const perf = () => { $('#perf').hidden = !opt.perf; $('#perfbtn').textContent = opt.perf ? '성능 표시 켜짐' : '성능 표시 꺼짐'; }; $('#perfbtn').onclick = () => { opt.perf = !opt.perf; vault.set(KEY.opt, opt); perf(); };
+$('#export').onclick = exportSave; $('#import').onclick = () => { if (incoming) putSave(incoming); else $('#importfile').click(); }; $('#importfile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSave(f); };
 $('#continue').onclick = () => start(true);
-$('#newgame').onclick = () => { if (loadable() && !$('#newgame').dataset.sure) { $('#newgame').dataset.sure = 1; $('#newgame').firstChild.textContent = '정말 새로? 기존 저장이 지워집니다'; setTimeout(() => { delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; }, 3500); return; } delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; wipe(); start(false); };
-$('#resume').onclick = () => pause(false); $('#totitle').onclick = title; $('#again').onclick = () => { wipe(); start(false); }; $('#d-title').onclick = title; $('#wakeup').onclick = () => game?.wake();
+$('#newgame').onclick = () => { if (vault.state() !== 'none' && !$('#newgame').dataset.sure) { $('#newgame').dataset.sure = 1; $('#newgame').firstChild.textContent = '정말 새로? 기존 저장이 지워집니다'; setTimeout(() => { delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; }, 3500); return; } delete $('#newgame').dataset.sure; $('#newgame').firstChild.textContent = '새 캐릭터'; vault.wipe(); start(false); };
+$('#resume').onclick = () => pause(false); $('#totitle').onclick = title; $('#again').onclick = () => { vault.wipe(); start(false); }; $('#d-title').onclick = title; $('#wakeup').onclick = () => game?.wake();
 
 (async () => {
-  sound(); navigator.storage?.persist?.().catch(() => {}); try { renderer = new Renderer($('#view'), quality in { low: 1, mid: 1, high: 1 } ? quality : 'mid'); } catch (e) { console.error(e); return fatal(e.message === 'WebGL2' ? '이 브라우저는 WebGL2를 지원하지 않습니다. 최신 Chrome이나 Safari(iOS 15 이상)로 열어 주세요.' : '그래픽을 준비하지 못했습니다.'); }
+  sound(); perf(); navigator.storage?.persist?.().catch(() => {}); try { renderer = new Renderer($('#view'), quality in { low: 1, mid: 1, high: 1 } ? quality : 'mid'); } catch (e) { console.error(e); return fatal(e.message === 'WebGL2' ? '이 브라우저는 WebGL2를 지원하지 않습니다. 최신 Chrome이나 Safari(iOS 15 이상)로 열어 주세요.' : '그래픽을 준비하지 못했습니다.'); }
   $('#view').addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); fatal('화면을 다시 준비하는 중…'); crashed = true; const retry = () => setTimeout(() => { if (!document.hidden) location.reload(); }, 3000); retry(); document.addEventListener('visibilitychange', retry); }); $('#view').addEventListener('webglcontextrestored', () => location.reload());
   resize(); await renderer.load(new World(1), (k) => { $('#bar i').style.width = k * 100 + '%'; }); $('#loading').hidden = true; if (qs.has('test')) window.__t = { game: null, renderer, ui, input, audio, act, save, title, get state() { return state; } };
-  title(); last = performance.now(); requestAnimationFrame(loop); navigator.serviceWorker?.register('sw.js').catch(() => {});
+  title(); last = performance.now(); requestAnimationFrame(loop); offline();
 })();

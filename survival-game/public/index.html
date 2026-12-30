@@ -10,6 +10,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="마지막 동네">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-state="load">
@@ -34,6 +37,7 @@
   <div id="toasts" aria-live="polite"></div>
   <button type="button" id="prompt" hidden><kbd>E</kbd><span></span></button>
   <div id="boardhint" hidden><kbd>B</kbd> 판자로 막기</div>
+  <pre id="perf" hidden></pre>
   <div id="gauge" hidden><span></span><div><i></i></div></div>
   <div id="hot"></div>
   <div id="joy"><div class="base"><div class="knob"></div></div></div>
@@ -69,10 +73,11 @@
       <button type="button" id="continue" class="main" hidden>이어하기<small></small></button>
       <button type="button" id="newgame">새 캐릭터</button>
       <button type="button" id="sound">소리 켜짐</button>
+      <p id="note" role="status" hidden></p>
     </div>
     <p class="hint">소리 설정은 이 기기에 저장되어 다음에도 그대로 유지됩니다. 화면을 끄거나 다른 앱으로 가면 저장하고 멈춥니다.</p>
     <div class="info" data-show="how">
-      <nav><button type="button" data-info="how" aria-pressed="true">조작</button><button type="button" data-info="tip" aria-pressed="false">살아남는 법</button><button type="button" data-info="rec" aria-pressed="false">사망 기록</button></nav>
+      <nav><button type="button" data-info="how" aria-pressed="true">조작</button><button type="button" data-info="tip" aria-pressed="false">살아남는 법</button><button type="button" data-info="rec" aria-pressed="false">사망 기록</button><button type="button" data-info="save" aria-pressed="false">저장</button></nav>
       <section class="pc" data-for="how"><h2>조작</h2><dl>
         <dt>WASD</dt><dd>이동</dd><dt>Shift</dt><dd>달리기 (시끄럽다)</dd><dt>C</dt><dd>은신 (조용하다)</dd><dt>마우스</dt><dd>조준 · 왼쪽 클릭 공격</dd><dt>Space</dt><dd>밀치기 · 붙잡혔을 때 탈출</dd><dt>E</dt><dd>수색 · 줍기 · 문 · 잠</dd><dt>F / R</dt><dd>손전등 / 재장전</dd><dt>I · Tab / M</dt><dd>가방·제작 / 지도</dd><dt>B</dt><dd>닫힌 문에 판자 박기</dd><dt>1–5</dt><dd>핫바</dd></dl></section>
       <section class="mo" data-for="how"><h2>조작</h2><dl>
@@ -80,11 +85,13 @@
       <section data-for="tip"><h2>살아남는 법</h2><ol>
         <li>집 안 손전등과 방망이부터 챙긴다.</li><li>바닥에 퍼지는 링이 내 소리가 닿는 범위다.</li><li>편의점은 식량, 약국은 약, 파출소는 총, 철물점은 판자와 못.</li><li>해가 지기 전에 돌아와 문을 막고 침대에서 잔다.</li><li>목표를 달성하면 노하우가 쌓이고, 날이 갈수록 새 사건이 벌어진다.</li></ol></section>
       <section data-for="rec"><h2>사망 기록</h2><ul id="records"></ul></section>
+      <section data-for="save"><h2>저장</h2><p id="savestate"></p><div class="row"><button type="button" id="export">내보내기</button><button type="button" id="import">가져오기</button><input type="file" id="importfile" accept=".json,application/json" hidden></div>
+        <p>홈 화면에 추가하면 앱처럼 열립니다. 아이폰·아이패드는 브라우저와 홈 화면 앱의 저장이 따로라서, 옮길 때 내보내기와 가져오기를 씁니다.</p><p id="offline"></p></section>
     </div>
   </div>
 </main>
 
-<div id="pause" class="screen" hidden><div class="inner small"><h2>일시정지</h2><p class="lead" id="savedat"></p><div class="menu"><button type="button" id="resume" class="main">계속하기</button><button type="button" id="sound2">소리 켜짐</button><label>그래픽 <select id="gfx"><option value="high">높음</option><option value="mid">보통</option><option value="low">낮음</option></select></label><button type="button" id="totitle">저장하고 첫 화면으로</button></div></div></div>
+<div id="pause" class="screen" hidden><div class="inner small"><h2>일시정지</h2><p class="lead" id="savedat"></p><div class="menu"><button type="button" id="resume" class="main">계속하기</button><button type="button" id="sound2">소리 켜짐</button><label>그래픽 <select id="gfx"><option value="high">높음</option><option value="mid">보통</option><option value="low">낮음</option></select></label><button type="button" id="perfbtn">성능 표시 꺼짐</button><button type="button" id="totitle">저장하고 첫 화면으로</button></div></div></div>
 
 <div id="dead" class="screen scroll" hidden><div class="inner small"><h1><small>당신은 죽었다</small><span id="d-cause"></span></h1><p id="d-by"></p><dl id="d-stats"></dl><p id="d-tip"></p><div class="menu"><button type="button" id="again" class="main">새 캐릭터로 시작</button><button type="button" id="d-title">첫 화면</button></div></div></div>
 

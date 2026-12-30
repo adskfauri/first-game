@@ -173,7 +173,7 @@ h1 { letter-spacing: -.045em; font-weight: 900; color: #d9cfb6; -webkit-mask-ima
 #title h1 { position: relative; } #title h1 small { -webkit-text-fill-color: #d9573a; letter-spacing: .02em; font-weight: 800; }
 #title.screen { background: linear-gradient(90deg, rgba(5, 6, 6, .8), rgba(5, 6, 6, .45) 40%, transparent 62%), linear-gradient(transparent 65%, rgba(5, 6, 6, .6)); } #title .lead { color: #d8cfb8; font-weight: 600; text-shadow: 0 1px 4px #000; } #title .hint { color: #a39d89; text-shadow: 0 1px 3px #000; }
 .info { display: block; } .info > nav { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 2px solid rgba(205, 194, 162, .22); } .info > nav button { min-height: 44px; padding: 0 14px; font-weight: 700; color: #97917d; } .info > nav [aria-pressed=true] { color: #f0c065; box-shadow: 0 2px #dba545; } .info section > h2 { display: none; }
-.info section { display: none; } .info[data-show=how] [data-for=how], .info[data-show=tip] [data-for=tip], .info[data-show=rec] [data-for=rec] { display: block; } .touch .info .pc, body:not(.touch) .info .mo { display: none !important; }
+.info[data-show] section { display: none; } .info[data-show=how] [data-for=how], .info[data-show=tip] [data-for=tip], .info[data-show=rec] [data-for=rec], .info[data-show=save] [data-for=save] { display: block; } .touch .info .pc, body:not(.touch) .info .mo { display: none !important; }
 
 /* ── 가로 화면의 창과 메뉴: 스크롤 없이 핵심 버튼이 보이게 두 단으로 ── */
 @media (orientation: landscape) and (min-width: 640px) {
@@ -205,3 +205,10 @@ h1 { letter-spacing: -.045em; font-weight: 900; color: #d9cfb6; -webkit-mask-ima
 @media (orientation: landscape) and (max-height: 480px) { #title .inner { grid-template-columns: minmax(300px, 1fr) minmax(0, 1fr); } #title .info { align-self: end; max-height: 60%; background: rgba(8, 9, 8, .74); } }
 @media (orientation: landscape) and (min-width: 700px) { #title .hint { max-width: 470px; } }
 .touch #weapon { margin-top: 7px; }
+/* 저장 탭과 성능 표시 */
+.info .row { display: flex; gap: 8px; margin: 10px 0 12px; } .info .row button { min-height: 48px; padding: 8px 18px; border-radius: 12px; font-weight: 600; color: #f4f1ea; background: rgba(58, 62, 64, .9); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); } .info .row button:disabled { opacity: .4; } .info [data-for=save] p { margin-bottom: 8px; line-height: 1.5; } #savestate { color: var(--ink); font-weight: 600; }
+#note { flex: 1 0 100%; color: #ffb59c; font-weight: 600; font-size: 14px; } #perf { position: absolute; left: calc(12px + var(--sl)); top: calc(205px + var(--st)); padding: 6px 9px; border-radius: 8px; background: rgba(12, 14, 15, .72); color: #cfe3c4; font: 11px/1.45 ui-monospace, monospace; pointer-events: none; }
+@media (max-width: 480px) { .info > nav { gap: 0; } .info > nav button { padding: 0 10px; } }
+@media (orientation: landscape) and (max-height: 480px) { #perf { top: calc(112px + var(--st)); } #totitle { grid-column: auto !important; } }
+@media (min-width: 700px) and (min-height: 600px) { .touch .info .row button { min-height: 58px; padding: 8px 26px; } #perf { font-size: 13px; top: calc(175px + var(--st)); } }
+@media (max-width: 380px) { #sky { display: none; } }
