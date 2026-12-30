@@ -361,7 +361,7 @@ export class World {
   }
   flow(tx, ty, limit = 90) {
     const dist = (this._flow ??= new Float32Array(W * H)).fill(1e9);
-    const buckets = Array.from({ length: limit + 40 }, () => []);
+    const buckets = (this._fb ??= []); while (buckets.length < limit + 40) buckets.push([]); for (const b of buckets) b.length = 0;
     tx = clamp(Math.floor(tx), 0, W - 1); ty = clamp(Math.floor(ty), 0, H - 1);
     dist[ty * W + tx] = 0; buckets[0].push(ty * W + tx);
     for (let c = 0; c < limit; c++) for (let q = 0; q < buckets[c].length; q++) {

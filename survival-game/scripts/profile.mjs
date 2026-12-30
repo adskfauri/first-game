@@ -1,0 +1,53 @@
+// 끊김 측정: 실제 게임 루프를 한 프레임씩 돌리며 구간별 시간·그리기 호출·메모리·GC를 잰다
+// 실행: node scripts/profile.mjs [게임 폴더] [cpu|gpu] [ipad|pc] [calm|night|horde] [화질 단계 0~5]   (playwright가 설치된 환경 필요. 소프트웨어 렌더링이라 gpu 값은 구간 사이의 비율만 본다)
+import { createRequire } from 'node:module';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..')), mode = process.argv[3] ?? 'cpu', dev = process.argv[4] ?? 'ipad', only = process.argv[5], lv = +(process.argv[6] ?? 0), N = mode === 'cpu' ? 1500 : 5;
+const DEV = { ipad: { q: 'mid', o: { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } }, pc: { q: 'high', o: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 } } }[dev], [VW, VH] = [DEV.o.viewport.width, DEV.o.viewport.height];
+const { chromium } = createRequire(import.meta.url)('playwright'), { serve } = await import(pathToFileURL(join(root, 'scripts/serve.mjs'))), { server, port } = await serve();
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+
+/** 장면 준비 (페이지 안에서 돈다) */
+function setup(name) {
+  const g = __t.game, w = g.world, p = g.p; g.zombies = []; g.t = 24 * 2 + 13; g.rain = 0; const road = []; for (let y = 20; y < 110; y++) for (let x = 20; x < 100; x++) if (w.isRoad(x, y) && !w.overlaps(x, y, 0.5)) road.push([x + 0.5, y + 0.5]); const L = w.lamps.filter((l) => l.on), at = road.reduce((a, b) => { const n = (q) => L.filter((l) => Math.hypot(l.x - q[0], l.y - q[1]) < 18).length; return n(b) > n(a) ? b : a; });
+  Object.assign(p, { x: at[0], y: at[1], food: 99, water: 99 }); const put = (n, lo, hi, o) => { for (let i = 0, k = 0; i < n && k < 4000; k++) { const a = g.r() * 6.28, d = lo + g.r() * (hi - lo), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; if (x > 3 && y > 3 && x < 117 && y < 117 && !w.overlaps(x, y, 0.35)) { g.zombie(x, y, { ...o }); i++; } } };
+  g.give({ id: 'flashlight', n: 1 }); if (name === 'calm') put(45, 14, 60, {});
+  if (name === 'night') { g.t = 24 * 2 + 22; g.rain = 1; p.flash = true; put(12, 4, 11, { st: 'chase' }); put(45, 14, 60, {}); }
+  if (name === 'horde') { g.t = 24 * 5 + 22; g.rain = 1; p.flash = true; put(26, 4, 12, { st: 'horde', horde: true }); put(70, 16, 60, {}); for (let i = 0; i < 14; i++) g.corpses.push({ x: p.x + Math.cos(i) * (1 + i * 0.4), y: p.y + Math.sin(i) * (1 + i * 0.4), a: i, dir: 1, v: i % 7, seed: i / 14, items: [{ id: 'cloth', n: 1 }], t: -9, searched: false }); for (let i = 0; i < 60; i++) g.blood(p.x + Math.cos(i * 2) * i * 0.12, p.y + Math.sin(i * 2) * i * 0.12, 0.5); for (const c of w.containers) c.searched = true; }
+}
+/** 구간마다 시계를 달고 GL 호출을 센다. cpu 방식은 GL을 빈 함수로 바꿔 자바스크립트 시간만 남긴다 */
+function hook(mode) {
+  const g = __t.game, r = __t.renderer, gl = r.gl, T = (window.__T = {}), C = (window.__C = { draw: 0, tri: 0, uniform: 0, upload: 0 }), px = new Uint8Array(4);
+  const time = (o, k, n = k) => { const f = o[k]; if (!f) return; o[k] = function (...a) { const t = performance.now(), v = f.apply(this, a); T[n] = (T[n] ?? 0) + performance.now() - t; return v; }; };
+  const P = Object.getPrototypeOf(gl), raw = {}; for (const k of Object.getOwnPropertyNames(P)) { let v; try { v = gl[k]; } catch { continue; } if (typeof v !== 'function') continue; raw[k] = v.bind(gl); if (mode === 'cpu' && /^(draw[AE]|uniform|bufferData|bufferSub|texSub|bind|clear|viewport|enable|disable|blend|depth|polygon|useProgram|blit|invalidate|generateMip|activeTex|vertexAttrib)/.test(k)) gl[k] = () => {}; }
+  const count = (k, f) => { const o = gl[k]; gl[k] = (...a) => { f(a); return o.apply(gl, a); }; }; count('drawArrays', (a) => { C.draw++; C.tri += a[2] / 3; }); count('drawElements', (a) => { C.draw++; C.tri += a[1] / 3; }); if (gl.drawArraysInstanced) { count('drawArraysInstanced', (a) => { C.draw++; C.tri += (a[2] / 3) * a[3]; }); }
+  for (const k of ['uniform1f', 'uniform1i', 'uniform2f', 'uniform3f', 'uniform4f', 'uniform3fv', 'uniform4fv', 'uniformMatrix4fv']) count(k, () => C.uniform++); count('bufferData', (a) => { C.upload += a[4] ? a[4] * a[1].BYTES_PER_ELEMENT : a[1].byteLength ?? 0; }); count('bufferSubData', (a) => { C.upload += a[2].byteLength; });
+  if (mode === 'gpu') { // 그리는 대상이 바뀔 때마다 끝까지 그리게 기다려 구간을 나눈다
+    let last = performance.now(), cur = null; const pt = gl.createTexture(), pf = gl.createFramebuffer(); raw.bindTexture(gl.TEXTURE_2D, pt); raw.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); raw.bindFramebuffer(gl.FRAMEBUFFER, pf); raw.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pt, 0); raw.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const cut = (n) => { const D = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), Q = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); raw.bindFramebuffer(gl.FRAMEBUFFER, pf); raw.clear(gl.COLOR_BUFFER_BIT); raw.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); raw.bindFramebuffer(gl.DRAW_FRAMEBUFFER, D); raw.bindFramebuffer(gl.READ_FRAMEBUFFER, Q); const t = performance.now(); if (cur) T[cur] = (T[cur] ?? 0) + t - last; last = performance.now(); cur = n; }; window.__cut = cut;
+    const names = () => new Map([[r.sunMap.f, '햇빛 그림자'], [r.flashMap.f, '손전등 그림자'], [r.lm.f, '라이트 마스크'], [r.fb, '본 장면'], [r.bloomF, '번짐'], [r.aoF ?? 0, '차폐'], [null, '마무리']]), bf = gl.bindFramebuffer; gl.bindFramebuffer = (t, f) => { const n = names().get(f); if (n && n !== cur && t === gl.FRAMEBUFFER) cut(n); bf.call(gl, t, f); }; const ef = r.effects; r.effects = function (...a) { cut('입자·비'); ef.apply(this, a); cut('합치기'); };
+  } else { time(g, 'tick', '게임 계산'); time(g, 'updateZombies', '└ 좀비 AI'); time(g.world, 'flow', '　└ 길찾기 지도'); time(r, 'frame', '그리기 준비'); time(r, 'collect', '└ 인물·소품 자세'); time(r, 'lightPass', '└ 라이트 마스크'); time(r, 'drawDecals', '└ 핏자국·발밑 그늘'); time(r, 'effects', '└ 입자·비'); time(__t.ui, 'hud', '상태 표시'); time(g, 'save', '저장 모으기'); const st = Storage.prototype.setItem; Storage.prototype.setItem = function (...a) { const t = performance.now(); st.apply(this, a); T['저장 쓰기'] = (T['저장 쓰기'] ?? 0) + performance.now() - t; }; }
+}
+const run = async (name) => {
+  const ctx = await browser.newContext(DEV.o), page = await ctx.newPage(); page.on('pageerror', (e) => console.log(e.message)); page.setDefaultTimeout(60000);
+  await page.addInitScript(() => { window.__raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => { window.__f = f; return window.__hold ? 0 : window.__raf(f); }; let s = 7; Math.random = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; });
+  await page.goto(`http://localhost:${port}/?test&q=${DEV.q}`); await page.waitForFunction(() => window.__t?.state === 'title'); await page.evaluate(([w, h]) => { __t.renderer.scale = 0.2; __t.renderer.resize(w, h); document.querySelector('#newgame').click(); window.__hold = true; }, [VW, VH]); await page.waitForTimeout(300);
+  await page.evaluate(setup, name); if (mode === 'gpu') await page.evaluate(async ([w, h, lv]) => { const r = __t.renderer; if (lv) { const s = (await import('./js/pace.js')).STEPS[lv]; r.auto = s[0]; r.fx = !!s[1]; r.ms = s[2]; } r.scale = 1; r.resize(w, h); }, [VW, VH, lv]); await page.evaluate(hook, mode);
+  const cdp = await ctx.newCDPSession(page), ev = []; if (mode === 'cpu') { await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['v8', 'devtools.timeline'] } }).catch(() => {}); cdp.on('Tracing.dataCollected', (d) => ev.push(...d.value)); }
+  const out = await page.evaluate(async ([N, mode]) => {
+    const g = __t.game, p = g.p, F = [], split = [], mem = []; let now = performance.now() + 100, m0 = performance.memory.usedJSHeapSize; __T; const px = p.x, py = p.y; if (window.__cut) __cut(null);
+    for (let i = 0; i < N; i++) {
+      now += 1000 / 60; Object.assign(p, { hp: 100, bleed: 0, stam: 100, grab: null, x: px + Math.sin(i / 90) * 1.5, y: py }); g.hitstop = 0; if (window.__cut) __cut(null); for (const k in __T) delete __T[k]; const t = performance.now(); __f(now); if (window.__cut) __cut(null); F.push(performance.now() - t); split.push({ ...__T });
+      const m = performance.memory.usedJSHeapSize; if (m > m0) mem.push(m - m0); m0 = m; if (i % 50 === 0) await new Promise((r) => setTimeout(r));
+    }
+    const skip = mode === 'cpu' ? 200 : 1; return { F: F.slice(skip), split: split.slice(skip), mem: mem.reduce((a, b) => a + b, 0) / N, C: Object.fromEntries(Object.entries(__C).map(([k, v]) => [k, v / N])), z: g.zombies.length, save: localStorage['last-neighborhood:save']?.length };
+  }, [N, mode]);
+  if (mode === 'cpu') { const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r)); await cdp.send('Tracing.end').catch(() => {}); await Promise.race([done, new Promise((r) => setTimeout(r, 8000))]); }
+  await ctx.close(); const q = (L, k) => [...L].sort((a, b) => a - b)[Math.floor((L.length - 1) * k)], f = (v) => v.toFixed(2).padStart(7), keys = [...new Set(out.split.flatMap(Object.keys))], gc = ev.filter((e) => /^(V8\.GC_(SCAVENGER|MARK_COMPACTOR|MC_)|MinorGC|MajorGC)/.test(e.name) && e.dur);
+  const L = [`■ ${dev} ${name} · 좀비 ${out.z} · 그리기 ${out.C.draw.toFixed(0)}회 · 삼각형 ${(out.C.tri / 1000).toFixed(0)}천 · uniform ${out.C.uniform.toFixed(0)}회 · 올린 데이터 ${(out.C.upload / 1024).toFixed(0)}KB · 할당 ${(out.mem / 1024).toFixed(0)}KB/프레임 · 저장 ${((out.save ?? 0) / 1024).toFixed(0)}KB`, `  ${'구간 (ms)'.padEnd(16)}    평균    중간     99%    최대`, `  ${'프레임 전체'.padEnd(14)} ${f(out.F.reduce((a, b) => a + b, 0) / out.F.length)} ${f(q(out.F, 0.5))} ${f(q(out.F, 0.99))} ${f(Math.max(...out.F))}`];
+  for (const k of keys) { const v = out.split.map((s) => s[k] ?? 0), hit = v.filter((x) => x > 0); if (k) L.push(`  ${k.padEnd(14)} ${f(v.reduce((a, b) => a + b, 0) / v.length)} ${f(q(v, 0.5))} ${f(q(v, 0.99))} ${f(Math.max(...v))}${hit.length < v.length * 0.5 && hit.length ? `   (${hit.length}번, 한 번에 ${(hit.reduce((a, b) => a + b, 0) / hit.length).toFixed(2)})` : ''}`); }
+  const m = gc.filter((e) => /^(MinorGC|MajorGC)$/.test(e.name)); if (mode === 'cpu') for (const k of ['MinorGC', 'MajorGC']) { const G = m.filter((e) => e.name === k).map((e) => e.dur / 1000); L.push(`  GC ${k}: ${G.length}번${G.length ? `, 평균 ${(G.reduce((a, b) => a + b, 0) / G.length).toFixed(2)}ms, 최대 ${Math.max(...G).toFixed(2)}ms` : ''}`); } return L.join('\n');
+};
+const todo = ['calm', 'night', 'horde'].filter((n) => !only || n === only); for (const n of todo) console.log(await run(n)); await browser.close(); server.close();
