@@ -29,7 +29,7 @@ export class Renderer {
     this.noise = this.noiseTex(); this.sign = this.signTex();
     this.vis = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.vis); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 256, 1, 0, gl.RED, gl.FLOAT, null); this.texp(gl.LINEAR, gl.LINEAR, gl.REPEAT, gl.CLAMP_TO_EDGE);
     this.visData = new Float32Array(256);
-    this.sunMap = this.depthMap(this.q.sun); this.flashMap = this.depthMap(this.q.fl); this.lightTex(); this.inK = 0; this.pan = [0, 0]; this.lean = [0, 0]; this.trail = [];
+    this.sunMap = this.depthMap(this.q.sun); this.flashMap = this.depthMap(this.q.fl); this.lightTex(); this.inK = 0; this.pan = [0, 0]; this.lean = [0, 0]; this.open = new Map(); this.trail = [];
     this.zoom = 1; this.cam = { x: 0, y: 0 }; this.shake = 0; this.pool = []; this.reveal = new Map();
     this.dyn = this.dynBuf(8); this.bufs = [new Buf(), new Buf(), new Buf(), new Buf()]; this.spot = this.spotBuf(); this.decal = { ...this.staticVao(new Float32Array(0)), n: 0, ver: -1 };
     this.emptyVao = gl.createVertexArray(); this.bake();
@@ -174,12 +174,12 @@ export class Renderer {
     if (fl) models.push({ m: this.items.flashlight, mat: handMatrix(this.pb, false, true), own: true });
     // 좀비
     for (const z of g.zombies) {
-      const hidden = inB(z.x, z.y); const roofed = hidden >= 0 && hidden !== g.inB;
+      const hidden = inB(z.x, z.y); const roofed = hidden >= 0 && hidden !== g.inB && dist2(z, p) > 196; // 다른 건물 안이라도 열린 문·창으로 보이면 보여 준다
       const seen = Math.hypot(z.x - p.x, z.y - p.y) < 1.6 || (!roofed && g.canSee(z.x, z.y)) || g.reveal;
       z.vis = clamp((z.vis ?? 0) + (seen ? dt * 5 : -dt * 2.2), 0, 1); if (z.vis <= 0.01 || !seenBox(z.x, z.y)) continue;
       add({ zombie: true, x: z.x, y: z.y, z: this.floorZ(g, z.x, z.y), a: z.a, phase: z.phase, speed: z.speed, gait: z.gait, mx: z.mx, my: z.my, go: z.go, hs: z.hs, fall: g.fallen(z), fallDir: z.fd, time: g.now, alert: z.st === 'chase' || z.st === 'bash', atk: z.atkT > 0 ? 1 - z.atkT / z.atkW : 0, hurt: z.stun > 0 ? Math.min(1, z.stun * 3) : 0, seed: z.seed, scale: z.k === 'brute' ? 1.22 : 0 }, { v: z.v, style: zstyle(z), colors: zcol(z), blood: 0.12 + (z.seed * 7 % 1) * 0.55, hit: z.hit, fade: z.vis });
     }
-    for (const c of g.corpses) { if (!seenBox(c.x, c.y) || (inB(c.x, c.y) >= 0 && inB(c.x, c.y) !== g.inB)) continue; add({ zombie: true, x: c.x, y: c.y, z: this.floorZ(g, c.x, c.y), a: c.a, phase: 0, speed: 0, time: 0, atk: 0, hurt: 0, seed: c.seed, fall: Math.min(1, (g.now - c.t) / 0.55), fallDir: c.dir, scale: c.k === 'brute' ? 1.22 : 0 }, { v: c.v, style: zstyle(c), colors: zcol(c), blood: 0.75, hit: 0, fade: 1 }); }
+    for (const c of g.corpses) { if (!seenBox(c.x, c.y) || (inB(c.x, c.y) >= 0 && inB(c.x, c.y) !== g.inB && (dist2(c, p) > 196 || !g.canSee(c.x, c.y)))) continue; add({ zombie: true, x: c.x, y: c.y, z: this.floorZ(g, c.x, c.y), a: c.a, phase: 0, speed: 0, time: 0, atk: 0, hurt: 0, seed: c.seed, fall: Math.min(1, (g.now - c.t) / 0.55), fallDir: c.dir, scale: c.k === 'brute' ? 1.22 : 0 }, { v: c.v, style: zstyle(c), colors: zcol(c), blood: 0.75, hit: 0, fade: 1, corpse: true }); }
     for (const d of g.drops) if (near(d.x, d.y, R)) { const held = this.items[d.it.id], z = this.floorZ(g, d.x, d.y); models.push({ m: held ?? this.items.pack, mat: held ? trs(d.x, d.y, z + 0.05, Math.PI / 2, 0, d.x * 7) : trs(d.x, d.y, z, 0, 0, d.x * 7), hit: 0.1 + 0.08 * Math.sin(g.now * 4) }); }
     for (const e of g.events) if (e.box && near(e.x, e.y, R)) models.push({ m: this.items.cache, mat: trs(e.x, e.y, 0, 0, 0, 0), hit: e.box.searched ? 0 : 0.06 + 0.05 * Math.sin(g.now * 3) });
     if (all) for (const k in this.items) models.push({ m: this.items[k], mat: trs(p.x, p.y, 1), hit: 0 });
@@ -193,6 +193,23 @@ export class Renderer {
     }
     return { chars, models };
   }
+  /** 지붕을 걷고 벽을 낮출 건물: 들어가 있는 곳, 나와 카메라 사이를 가로막은 곳, 바로 앞에서 들여다보는 곳 */
+  opened(g, dt) {
+    const p = g.p, at = (x, y) => g.world.buildingAt(x, y), K = 0.7071, on = new Map(); if (g.inB >= 0) on.set(g.inB, 0);
+    for (let o = -2; o <= 2; o++) for (let s = 0.4; s < (o ? 2.4 : 3.4); s += 0.4) { const i = at(p.x + (s - o) * K, p.y + (s + o) * K); if (i >= 0 && !on.has(i)) on.set(i, 0); }
+    // 열린 문 앞이나, 창가에 멈춰 섰을 때는 앞벽까지 낮춘다
+    if (g.inB < 0) for (const [X, Y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i = at(p.x + X * 1.7, p.y + Y * 1.7); if (i < 0 || on.has(i)) continue; const door = g.world.doors.some((d) => d.b === i && d.ext && (d.open || d.broken) && Math.hypot(d.cx - p.x, d.cy - p.y) < 2.2); if (door || (p.speed < 0.3 && g.world.ray(p.x, p.y, X, Y, 2.4) >= 2.4)) on.set(i, 2.6); }
+    // 스쳐 지나갈 때 지붕이 깜빡이지 않도록 조금 늦게 덮는다
+    for (const [i, c] of on) { const v = this.open.get(i); if (v) { v.t = 0.7; v.to = c; } else this.open.set(i, { t: 0.7, cut: c, to: c }); }
+    for (const [i, v] of this.open) { v.cut += (v.to - v.cut) * Math.min(1, dt * 6); if (!on.has(i) && (v.t -= dt) <= 0) this.open.delete(i); }
+    return this.open;
+  }
+  /** 벽·지붕·나무·차 뒤에 가린 인물의 윤곽. 지형과 소품을 다 그리기 전이라 큰 물체에 가린 곳에만 남는다 */
+  outlines(common, chars, L) {
+    const gl = this.gl, S = this.prog.skin, u = S.u, k = lerp(1, 0.62, L.night); common(S); gl.uniform1i(u.uKind, 8); gl.depthFunc(gl.GREATER); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0, -30000);
+    for (const c of chars) { if (c.corpse) continue; gl.uniform3fv(u.uSil, (c.player ? [0.95, 0.86, 0.62] : [0.74, 0.2, 0.15]).map((v) => v * k)); gl.uniform1f(u.uFade, c.fade); gl.uniformMatrix4fv(u.uBones, false, c.flat); const h = this.humans[c.v].low; gl.bindVertexArray(h.vao); gl.drawElements(gl.TRIANGLES, h.n, gl.UNSIGNED_SHORT, 0); }
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+  }
   floorZ(g, x, y) { const w = g.world; if (w.buildingAt(x, y) >= 0) return 0.06; if (w.isRoad(x, y)) return 0.012; return w.isRoad(x - 1.5, y) || w.isRoad(x + 1.5, y) || w.isRoad(x, y - 1.5) || w.isRoad(x, y + 1.5) ? 0.07 : 0; } // 보도는 7cm 높다
 
   frame(g, dt) {
@@ -204,7 +221,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.vis); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RED, gl.FLOAT, this.visData);
     const { chars, models } = this.collect(g, dt), R = 15 / this.zoom, all = this.all, E = all ? 999 : this.ext + 3;
     const boxes = this.bmesh.map((m, i) => ({ m, b: g.world.buildings[i], i })).filter(({ b }) => b.x - E < this.cam.x && b.x + b.w + E > this.cam.x && b.y - E < this.cam.y && b.y + b.h + E > this.cam.y);
-    for (const { i } of boxes) { const t = i === g.inB || i === g.peekB ? 1 : 0, v = this.reveal.get(i) ?? t; this.reveal.set(i, clamp(v + clamp(t - v, -dt * 4, dt * 4), 0, 1)); }
+    const open = this.opened(g, dt); for (const { i } of boxes) { const t = open.has(i) ? 1 : 0, v = this.reveal.get(i) ?? t; this.reveal.set(i, clamp(v + clamp(t - v, -dt * 4, dt * 4), 0, 1)); }
     const chunks = this.chunks.filter((c) => Math.abs(c.x - this.cam.x) < E + 10 && Math.abs(c.y - this.cam.y) < E + 10);
 
     // 그림자 지도
@@ -234,18 +251,19 @@ export class Renderer {
     const common = (pr) => {
       const u = pr.u; gl.useProgram(pr.p); gl.uniformMatrix4fv(u.uVP, false, this.vp); gl.uniformMatrix4fv(u.uSunVP, false, sunVP); gl.uniformMatrix4fv(u.uFlashVP, false, flashVP);
       gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uSign, 1); gl.uniform1i(u.uVis, 2); gl.uniform1i(u.uSunMap, 3); gl.uniform1i(u.uFlashMap, 4); gl.uniform1i(u.uGround, 5); gl.uniform1i(u.uAlb, 6); gl.uniform1i(u.uNrm, 7); gl.uniform1i(u.uLA, 8); gl.uniform1i(u.uLB, 9); gl.uniform4fv(u.uLM, this.lmv);
-      gl.uniform3fv(u.uEye, this.eye); gl.uniform3fv(u.uSunDir, L.dir); gl.uniform3fv(u.uSunCol, L.sun); gl.uniform3fv(u.uAmb, L.amb); gl.uniform3fv(u.uAmbIn, L.ambIn); gl.uniform3fv(u.uFlashPos, fpos); gl.uniform3fv(u.uFlashDir, fdir); gl.uniform3f(u.uPlayer, p.x, p.y, 0); gl.uniform3fv(u.uFogCol, L.fogCol);
+      gl.uniform3fv(u.uEye, this.eye); gl.uniform3fv(u.uSunDir, L.dir); gl.uniform3fv(u.uSunCol, L.sun); gl.uniform3fv(u.uAmb, L.amb); gl.uniform3fv(u.uAmbIn, L.ambIn); gl.uniform3fv(u.uFlashPos, fpos); gl.uniform3fv(u.uFlashDir, fdir); gl.uniform3f(u.uPlayer, p.x, p.y, g.inB >= 0 ? 1 : 0); gl.uniform3fv(u.uFogCol, L.fogCol);
       gl.uniform1f(u.uFlashI, lit ? 6 * flick : 0); gl.uniform1f(u.uTime, g.now % 3600); gl.uniform1f(u.uFog, L.fog); gl.uniform1f(u.uWet, g.rain); gl.uniform1f(u.uViewR, L.viewR);
       gl.uniform4f(u.uXray, s.x * px, (this.cssH - s.y) * px, this.h * 0.095 * Math.max(1, (12.5 * this.w) / (this.h * 9.6) < 1 ? 0.8 : 1), depth);
       gl.uniform1f(u.uReveal, 0); gl.uniform1f(u.uFade, 1); gl.uniform1f(u.uBlood, 0); gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0);
     };
     common(P.world); let u = P.world.u;
     gl.uniformMatrix4fv(u.uModel, false, I); 
-    gl.uniform1i(u.uKind, 1); for (const { m, i } of boxes) { gl.uniform1f(u.uReveal, this.reveal.get(i)); this.draw(m.walls); }
+    gl.uniform1i(u.uKind, 1); for (const { m, i } of boxes) { gl.uniform1f(u.uReveal, this.reveal.get(i)); gl.uniform1f(u.uCut, open.get(i)?.cut ?? 0); this.draw(m.walls); } gl.uniform1f(u.uCut, 0);
     gl.uniform1f(u.uReveal, 0); gl.uniform1i(u.uKind, 6); for (const { m } of boxes) this.draw(m.inside);
     gl.uniform1i(u.uKind, 2); for (const { m, i } of boxes) { const v = this.reveal.get(i); if (v >= 1) continue; gl.uniform1f(u.uReveal, v); this.draw(m.roof); }
-    for (const m of models) { const wall = m.b !== undefined; gl.uniform1i(u.uKind, wall ? 1 : 4); gl.uniform1f(u.uReveal, wall ? this.reveal.get(m.b) ?? 0 : 0); gl.uniform1f(u.uHit, m.hit ?? 0); gl.uniform1f(u.uCrack, m.crack ?? 0); gl.uniformMatrix4fv(u.uModel, false, m.mat); this.draw(m.m); }
-    gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0); gl.uniform1f(u.uReveal, 0); gl.uniform1i(u.uKind, 0); gl.uniformMatrix4fv(u.uModel, false, I); for (const c of chunks) { this.draw(c); this.draw(c.grass); } this.draw(this.ground); // 넓은 땅은 마지막에 그려 가려진 곳의 계산을 아낀다
+    const doors = models.filter((m) => m.b !== undefined), things = models.filter((m) => m.b === undefined), put = (L) => { for (const m of L) { const wall = m.b !== undefined; gl.uniform1f(u.uCut, wall ? open.get(m.b)?.cut ?? 0 : 0); gl.uniform1i(u.uKind, wall ? 1 : 4); gl.uniform1f(u.uReveal, wall ? this.reveal.get(m.b) ?? 0 : 0); gl.uniform1f(u.uHit, m.hit ?? 0); gl.uniform1f(u.uCrack, m.crack ?? 0); gl.uniformMatrix4fv(u.uModel, false, m.mat); this.draw(m.m); } }, plain = () => { gl.uniform1f(u.uCut, 0); gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0); gl.uniform1f(u.uReveal, 0); gl.uniform1i(u.uKind, 0); gl.uniformMatrix4fv(u.uModel, false, I); };
+    put(doors); plain(); for (const c of chunks) this.draw(c);
+    this.outlines(common, chars, L); u = P.world.u; gl.useProgram(P.world.p); put(things); plain(); for (const c of chunks) this.draw(c.grass); this.draw(this.ground); // 넓은 땅은 마지막에 그려 가려진 곳의 계산을 아낀다
     // 핏자국과 발밑 그늘
     if (this.decal.ver !== g.decalVer) this.uploadDecals(g);
     { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.uniform1i(u.uKind, 5); gl.uniform1f(u.uReveal, 0); this.drawDecals(u, chars, g); gl.depthMask(true); gl.disable(gl.BLEND); }
@@ -280,6 +298,12 @@ export class Renderer {
     while (T.length && g.now - T[0].t > 0.16) T.shift(); const c = lerp(0.75, 0.32, g.nightK());
     for (let i = 1; i < T.length; i++) { const p = T[i - 1], n = T[i], k = (v) => 0.3 * Math.max(0, 1 - (g.now - v.t) / 0.16), o = k(p), w = k(n); for (const [v, al] of [[p.a, 0], [p.b, o], [n.b, w], [p.a, 0], [n.b, w], [n.a, 0]]) tri.add(v[0], v[1], v[2], c, c, c * 0.95, al); }
   }
+  /** 가까이 있는 떨어진 물건과 안 뒤진 가구를 알리는 점. 벽이나 가구에 가려도 보인다 */
+  marks(g, pts) {
+    const p = g.p, q = 0.75 + 0.25 * Math.sin(g.now * 3.5), dot = (x, y, z, d, R, c, s) => { const a = clamp((R - d) / 1.2, 0, 1) * q; pts.add(x, y, z, 0.02, 0.02, 0.02, a * 0.7, s * 2); pts.add(x, y, z, ...c, a, s); }; pts.n = 0; if (p.dead || g.reveal) return;
+    for (const d of g.drops) { const r = Math.hypot(d.x - p.x, d.y - p.y); if (r < 8 && g.canSee(d.x, d.y)) dot(d.x, d.y, 0.55, r, 8, [1, 0.78, 0.35], 0.15); }
+    for (const c of g.world.containers) { if (c.searched || Math.abs(c.x - p.x) > 4 || Math.abs(c.y - p.y) > 4 || g.world.buildingAt(c.x, c.y) !== g.inB) continue; const r = Math.hypot(c.x - p.x, c.y - p.y); if (r < 4 && g.canSee(c.x, c.y)) dot(c.x, c.y, 1.1, r, 4, [0.92, 0.9, 0.8], 0.1); }
+  }
   /** 입자, 손전등 빛줄기, 소음 링, 비 */
   effects(g, L, fpos, fa, flick) {
     const gl = this.gl, P = this.prog.flat, [tri, pts, add, halo] = this.bufs, V = (a, ...v) => a.add(...v); tri.n = pts.n = add.n = halo.n = 0;
@@ -294,10 +318,10 @@ export class Renderer {
     if (g.rain > 0.05 && g.inB < 0) for (let i = 0, n = 260 * g.rain; i < n; i++) { const x = this.cam.x + ((i * 7.31 + 3) % 22) - 11, y = this.cam.y + ((i * 4.77) % 22) - 11, z = 8 - ((g.now * 13 + i * 1.73) % 8), c = 0.35 * (0.4 + (1 - L.night) * 0.6), w = 0.008; tri.add(x - w, y + w, z, c, c, c * 1.1, 0.35); tri.add(x + w, y - w, z, c, c, c * 1.1, 0.35); tri.add(x + 0.03, y, z + 0.5, c, c, c * 1.1, 0); }
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, this.vp); gl.uniform1f(P.u.uPx, this.h / (2 * Math.tan(0.25))); gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(this.dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn.vb);
     const run = (a, mode, pt, dst) => { if (!a.n) return; gl.blendFuncSeparate(gl.SRC_ALPHA, dst, dst === gl.ONE && a === halo ? gl.ONE : gl.ZERO, gl.ONE); gl.uniform1i(P.u.uPt, pt); gl.bufferData(gl.ARRAY_BUFFER, a.a, gl.STREAM_DRAW, 0, a.n); gl.drawArrays(mode, 0, a.n / 8); };
-    run(tri, gl.TRIANGLES, 0, gl.ONE_MINUS_SRC_ALPHA); run(pts, gl.POINTS, 1, gl.ONE_MINUS_SRC_ALPHA); run(add, gl.TRIANGLES, 0, gl.ONE); run(halo, gl.POINTS, 1, gl.ONE); gl.depthMask(true); gl.disable(gl.BLEND);
+    run(tri, gl.TRIANGLES, 0, gl.ONE_MINUS_SRC_ALPHA); run(pts, gl.POINTS, 1, gl.ONE_MINUS_SRC_ALPHA); run(add, gl.TRIANGLES, 0, gl.ONE); run(halo, gl.POINTS, 1, gl.ONE); this.marks(g, pts); gl.disable(gl.DEPTH_TEST); run(pts, gl.POINTS, 1, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
   }
 }
-const I = ident();
+const I = ident(), dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const PLAYER_COL = new Float32Array([0.42, 0.29, 0.215, 0.2, 0.135, 0.075, 0.05, 0.062, 0.09, 0.07, 0.046, 0.03, 0.04, 0.027, 0.019, 0.1, 0.108, 0.07, 0.17, 0.165, 0.155]);
 const INNERS = [[0.2, 0.19, 0.17], [0.13, 0.13, 0.14], [0.24, 0.12, 0.1], [0.13, 0.16, 0.19]], TOPS = [[0.21, 0.19, 0.165], [0.1, 0.125, 0.165], [0.22, 0.085, 0.07], [0.13, 0.15, 0.105], [0.3, 0.285, 0.25], [0.075, 0.075, 0.08], [0.24, 0.185, 0.11], [0.15, 0.1, 0.11]], BOTS = [[0.08, 0.095, 0.135], [0.115, 0.1, 0.075], [0.055, 0.055, 0.06], [0.15, 0.13, 0.095], [0.06, 0.07, 0.09]], HAIRS = [[0.022, 0.019, 0.017], [0.05, 0.033, 0.021], [0.075, 0.064, 0.052]];
 /** 옷 무늬: 0 재킷, 1 체크, 2 줄무늬, 3 점퍼, 4 무늬 티 */

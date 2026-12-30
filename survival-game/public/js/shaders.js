@@ -25,8 +25,8 @@ uniform mat4 uSunVP, uFlashVP;
 uniform vec3 uEye, uSunDir, uSunCol, uAmb, uAmbIn, uFlashPos, uFlashDir, uPlayer, uFogCol;
 uniform float uFlashI, uTime, uFog, uWet, uViewR;
 uniform sampler2D uLA, uLB; uniform vec4 uLM; // 라이트 마스크: 색 / 방향, 중심 xy·배율·세기
-uniform int uKind;          // 0 일반, 1 건물 벽, 2 지붕, 3 인물, 4 모델, 5 핏자국, 6 실내 가구, 7 발밑 그늘
-uniform vec3 uColors[7]; uniform float uReveal, uFade, uBlood, uHit, uCrack, uStyle;
+uniform int uKind;          // 0 일반, 1 건물 벽, 2 지붕, 3 인물, 4 모델, 5 핏자국, 6 실내 가구, 7 발밑 그늘, 8 가려진 인물의 윤곽
+uniform vec3 uColors[7]; uniform float uReveal, uFade, uBlood, uHit, uCrack, uStyle, uCut; uniform vec3 uSil;
 uniform vec4 uXray;         // 화면 픽셀 x,y, 반경, 플레이어 깊이
 //                    plain asph grass conc brick plast wood tile shing metal glass fabr emit leaf paint inner sign  -  siding bark line goods
 const int LAY[22]=int[22](0,1,2,3,4,5,6,7,8,9,0,10,0,0,9,11,0,0,12,13,3,0);
@@ -49,9 +49,10 @@ void main(){
   float d=ign(gl_FragCoord.xy);
   if(uKind==7){ float r=length(vL.xy); o=vec4(0.,0.,0.,smoothstep(1.,.1,r)*vC.z); return; }
   if(uFade<1.&&uFade<=d) discard;
+  if(uKind==8){ float r=1.-abs(dot(normalize(vN),normalize(uEye-vW))); if(r<.52&&d>.42) discard; o=vec4(uSil*(.72+.5*r),0.); return; } // 테두리는 또렷하게, 속은 성기게
   bool cap=false; vec3 W=vW; // W: 빛을 받을 자리. 잘린 단면에서는 잘린 높이의 점
   if(uKind==1&&uReveal>0.){ // 플레이어 쪽 벽은 낮게 잘라 실내를 보여준다. 잘린 속은 꽉 찬 단면으로 칠한다
-    float side=dot(vW.xy-uPlayer.xy,vec2(.7071)); float h=mix(3.2,mix(2.75,.62,clamp((side+.3)/.5,0.,1.)),uReveal);
+    float side=dot(vW.xy-uPlayer.xy,vec2(.7071))+uCut; float h=mix(3.2,mix(2.75,.62,clamp((side+.3)/.5,0.,1.)),uReveal);
     if(vW.z>h) discard; cap=!gl_FrontFacing; if(cap){ vec3 e=normalize(uEye-vW); W+=e*min((h-vW.z)/max(e.z,.2),1.2); } }
   if(uKind==2&&uReveal>d) discard;
   if((uKind<3&&!(uKind==1&&uReveal>.5)||uKind==6)&&vW.z>(uKind==6?.5:1.)){ // 플레이어를 가리는 것은 둥글게 비운다
@@ -144,7 +145,7 @@ void main(){
   col+=uHit*vec3(.16,.03,.02);
   // 플레이어 시야 밖은 어둡고 색이 빠진다. 경계는 거리에 따라 부드럽게
   vec2 q=W.xy-uPlayer.xy; float dist=length(q), ga=atan(q.y,q.x)/6.2831853+.5, un=0.;
-  if(dist>.5) for(int i=-VT;i<=VT;i++){ float vr=texture(uVis,vec2(ga+float(i)*.009/float(max(VT,1)),.5)).r; un+=smoothstep(vr+.1,vr+.9,dist); } un*=(1./float(VT*2+1))*(1.-.75*smoothstep(2.2,2.9,vW.z)); if(uKind==3) un*=.3;
+  if(dist>.5) for(int i=-VT;i<=VT;i++){ float vr=texture(uVis,vec2(ga+float(i)*.009/float(max(VT,1)),.5)).r; un+=smoothstep(vr+.1,vr+.9,dist); } un*=(1./float(VT*2+1))*(1.-.75*smoothstep(2.2,2.9,vW.z)); un*=1.-.5*inn*uPlayer.z; if(uKind==3) un*=.3;
   un=max(un,smoothstep(uViewR,uViewR+6.,dist)*.85);
   col=mix(col,vec3(dot(col,vec3(.3,.59,.11)))*vec3(.8,.9,1.06),un*.6)*(1.-.42*un);
   // 땅안개

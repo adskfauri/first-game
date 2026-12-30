@@ -24,7 +24,7 @@ export class Game {
   constructor({ seed = (Math.random() * 1e9) | 0, save = null, on = () => {} } = {}) {
     this.on = on; this.seed = save?.seed ?? seed; this.world = new World(this.seed); this.r = rng(this.seed ^ Date.now());
     this.t = START_HOUR; this.now = 0; this.zombies = []; this.corpses = []; this.drops = []; this.decals = []; this.decalVer = 0; this.parts = []; this.rings = [];
-    this.stats = { kills: 0, loot: 0, dist: 0, shots: 0, crafted: 0, boards: 0 }; this.goal = 0; this.rain = 0; this.rainTo = 0; this.fogK = 0.5; this.inB = -1; this.peekB = -1; this.hitstop = 0; this.fade = 0; this.sleep = null; this.over = null; this.visited = new Set([0]);
+    this.stats = { kills: 0, loot: 0, dist: 0, shots: 0, crafted: 0, boards: 0 }; this.goal = 0; this.rain = 0; this.rainTo = 0; this.fogK = 0.5; this.inB = -1; this.hitstop = 0; this.fade = 0; this.sleep = null; this.over = null; this.visited = new Set([0]);
     this.flowT = 0; this.flow = null; this.hordeDay = 0; this.wave2 = 0; this.warned = 0; this.popDay = 1; this.lastSave = 0; this.known = new Set();
     Object.assign(this, LP.initial()); this.p = newPlayer(this.world.spawn);
     if (save) this.load(save); else this.populate();
@@ -429,11 +429,11 @@ export class Game {
     const h = this.hour, n = this.nightK(), day = 1 - n, a = ((h - 6) / 13) * Math.PI, el = clamp(Math.sin(a), 0, 1), low = 1 - smooth(0.05, 0.6, el), ov = 1 - this.rain * 0.7, moon = [-0.35, 0.5, 0.79];
     const sd = [Math.cos(a) * 0.75, 0.45, 0.35 + el * 0.75], l = Math.hypot(...sd), dir = n > 0.55 ? moon : sd.map((v) => v / l), k = n > 0.55 ? 0 : (1 - n / 0.55) * ov;
     const mk = n > 0.55 ? (n - 0.55) / 0.45 : 0, sun = [1.42 * k + 0.1 * mk, lerp(1.24, 0.72, low) * k + 0.145 * mk, lerp(1.0, 0.36, low) * k + 0.215 * mk]; if (this.red() && mk) { sun[0] += 0.22 * mk; sun[2] *= 0.6;
-    } return { dir, sun, night: n, amb: [lerp(0.03, 0.134, day), lerp(0.042, 0.174, day), lerp(0.066, 0.24, day)], ambIn: [lerp(0.026, 0.27, day), lerp(0.03, 0.25, day), lerp(0.05, 0.22, day)], fog: ((this.foggy() ? 0.55 : 0.2) + this.fogK * 0.32 + n * 0.02 + this.rain * 0.12), fogCol: [lerp(0.006, 0.12, day), lerp(0.008, 0.135, day), lerp(0.02, 0.148, day)], viewR: (lerp(19, 13, n) - (this.foggy() ? 4 : 0)) * (1 - this.tunnel() * 0.45) };
+    } return { dir, sun, night: n, amb: [lerp(0.03, 0.134, day), lerp(0.042, 0.174, day), lerp(0.066, 0.24, day)], ambIn: [lerp(0.05, 0.3, day), lerp(0.056, 0.28, day), lerp(0.082, 0.25, day)], fog: ((this.foggy() ? 0.55 : 0.2) + this.fogK * 0.32 + n * 0.02 + this.rain * 0.12), fogCol: [lerp(0.006, 0.12, day), lerp(0.008, 0.135, day), lerp(0.02, 0.148, day)], viewR: (lerp(19, 13, n) - (this.foggy() ? 4 : 0)) * (1 - this.tunnel() * 0.45) };
   }
   lights() {
     const p = this.p, n = this.nightK(), out = []; if (this.muzzle) out.push({ x: this.muzzle.x, y: this.muzzle.y, z: 1.5, r: 9, c: [3.4, 2.4, 1.1], d: -2 });
-    out.push({ x: p.x, y: p.y, z: 2.3, r: 6, c: [0.13 + n * 0.2, 0.13 + n * 0.22, 0.14 + n * 0.26], d: -1 });
+    const k = this.inB >= 0 ? 1.7 : 1 + n * 0.35; out.push({ x: p.x, y: p.y, z: 2.3, r: this.inB >= 0 ? 8 : 6, c: [(0.13 + n * 0.2) * k, (0.13 + n * 0.22) * k, (0.14 + n * 0.26) * k], d: -1 }); // 실내에서는 눈이 어둠에 익은 만큼 더 보인다
     for (const e of this.events) if (e.type === 'supply' && !e.box.searched) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < 26) out.push({ x: e.x, y: e.y, z: 1.6, r: 7, c: [1.7 + 0.3 * Math.sin(this.now * 9), 0.2, 0.14], d }); }
     for (const f of this.world.fires) { const d = Math.hypot(f.x - p.x, f.y - p.y); if (d < 26) { const k = 0.85 + 0.15 * Math.sin(this.now * 11 + f.x) * Math.sin(this.now * 7.3); out.push({ x: f.x, y: f.y, z: 1.3, r: 8.5, c: [2.6 * k, 1.1 * k, 0.3 * k], d, halo: 1.3 }); } }
     if (n > 0.25 && this.day <= 6) for (const l of this.world.lamps) if (l.on) { const d = Math.hypot(l.x - p.x, l.y - p.y); if (d < 26) { const f = Math.sin(this.now * 23 + l.x) * Math.sin(this.now * 3.1 + l.y) > 0.72 ? 0.15 : 1; out.push({ x: l.x + l.dx * 1.25, y: l.y + l.dy * 1.25, z: 4.4, r: 10, c: [2.3 * f * n, 1.45 * f * n, 0.6 * f * n], d, halo: 1.5 }); } }
