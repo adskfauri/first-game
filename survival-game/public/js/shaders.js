@@ -27,6 +27,7 @@ uniform float uFlashI, uTime, uFog, uWet, uViewR;
 uniform sampler2D uLA, uLB; uniform vec4 uLM; // 라이트 마스크: 색 / 방향, 중심 xy·배율·세기
 uniform int uKind;          // 0 일반, 1 건물 벽, 2 지붕, 3 인물, 4 모델, 5 핏자국, 6 실내 가구, 7 발밑 그늘, 8 가려진 인물의 윤곽
 uniform vec3 uColors[7]; uniform float uReveal, uFade, uBlood, uHit, uCrack, uStyle, uCut; uniform vec3 uSil;
+uniform sampler2D uMir; uniform vec3 uMirK; uniform float uGlow; // 물에 비친 장면(1/너비, 1/높이, 세기), 창·간판의 불빛
 uniform vec4 uXray;         // 화면 픽셀 x,y, 반경, 플레이어 깊이
 //                    plain asph grass conc brick plast wood tile shing metal glass fabr emit leaf paint inner sign  -  siding bark line goods
 const int LAY[22]=int[22](0,1,2,3,4,5,6,7,8,9,0,10,0,0,9,11,0,0,12,13,3,0);
@@ -43,6 +44,8 @@ float shadow(sampler2DShadow m, vec4 c, float bias, float px){
   float a=ign(gl_FragCoord.xy)*6.2832, s=0.; for(int i=0;i<8;i++){ float r=sqrt((float(i)+.5)/8.)*px*1.9, t=a+float(i)*2.39996; s+=texture(m,p+vec3(cos(t)*r,sin(t)*r,0)); } return s*.125;
 #endif
 }
+// 빗방울이 물에 그리는 동그라미. 두 겹의 칸마다 하나씩 퍼진다
+vec2 ripple(vec2 p){ vec2 s=vec2(0.); for(int i=0;i<2;i++){ vec2 q=p*(i==0?1.3:1.9)+float(i)*17.3, c=floor(q); float h=fract(sin(dot(c,vec2(127.1,311.7)))*43758.5), k=uTime*(.9+h*.5)+h*9., a=fract(k); if(fract(h*31.7+floor(k)*.73)>.55) continue; vec2 o=vec2(fract(h*91.7+floor(k)*.37),fract(h*47.3+floor(k)*.61))*.5+.25, d=fract(q)-o; float r=length(d), w=smoothstep(.07,.0,abs(r-a*.42))*(1.-a)*(1.-a); s+=d/max(r,.01)*sin((r-a*.42)*75.)*w; } return s; }
 // 높이 값만으로 굴곡을 만든다 (움직이는 물체용)
 vec3 bump(vec3 N,float h){ vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(det)*N-g); }
 void main(){
@@ -58,7 +61,7 @@ void main(){
   if((uKind<3&&!(uKind==1&&uReveal>.5)||uKind==6)&&vW.z>(uKind==6?.5:1.)){ // 플레이어를 가리는 것은 둥글게 비운다
     float depth=1./gl_FragCoord.w; if(depth<uXray.w-(uKind==6?.55:1.)){ float q=length((gl_FragCoord.xy-uXray.xy)*vec2(1.,.8))/uXray.z; if(q<.6+d*.5) discard; } }
   vec3 N0=normalize(vN); if(!gl_FrontFacing&&uKind!=3&&vMat!=13) N0=-N0; vec3 N=N0;
-  vec3 V=normalize(uEye-vW), alb=vC; float gloss=.05, spec=.03, ao=1.; vec3 emit=vec3(0.);
+  vec3 V=normalize(uEye-vW), alb=vC; float gloss=.05, spec=.03, ao=1.; vec3 emit=vec3(0.); float pool=0., damp=0.; vec2 rip=vec2(0.);
   bool mov=uKind==4||uKind==3; vec3 P=mov?vL*(uKind==3?1.:1.7):vW, an=abs(mov?N0:vN); int m=vMat;
   vec2 uv=an.z>.65?P.xy:(an.x>an.y?P.yz:P.xz); vec3 T=an.z>.65||an.y>=an.x?vec3(1,0,0):vec3(0,1,0), Bt=an.z>.65?vec3(0,1,0):vec3(0,0,1);
   if(m==8&&an.x>an.y){ uv=P.yx; T=vec3(0,1,0); Bt=vec3(1,0,0); }
@@ -77,7 +80,11 @@ void main(){
 #endif
     if(m!=9&&m!=14) ao=mix(.6,1.,B.w); }
   float grime=smoothstep(.42,.75,n1.r*.6+n2.g*.45);
-  if(m==1){ alb*=vec3(.8,.84,.9)*(.7+n1.r*.5); float pud=smoothstep(.57,.66,n1.a+(uWet-.5)*.34); alb*=1.-pud*.5; gloss=mix(gloss,.97,pud); spec=mix(spec,.4,pud); N=normalize(mix(N,N0,pud*.92)); ao=mix(ao,1.,pud); }
+  if(m==1){ alb*=vec3(.8,.84,.9)*(.7+n1.r*.5); float pud=smoothstep(.57,.66,n1.a+(uWet-.5)*.27); alb*=1.-pud*.5; gloss=mix(gloss,.97,pud); spec=mix(spec,.4,pud); N=normalize(mix(N,N0,pud*.92)); ao=mix(ao,1.,pud); pool=pud; damp=uWet*(1.-pud);
+#if Q>0
+    if(uWet>.05&&pud>.02){ rip=ripple(vW.xy)*min(1.,uWet*1.6)*pud; N=normalize(N+vec3(rip*.14,0.)); }
+#endif
+  }
   else if(m==2){ alb*=.62+n1.g*.75; alb=mix(alb,alb*vec3(1.15,.98,.78),n1.r); }
   else if(m==3){ alb*=.76+n1.g*.42; alb*=1.-.28*grime; float w=uWet*smoothstep(.4,.7,n1.a); alb*=1.-w*.35; gloss=mix(gloss,.8,w); spec=mix(spec,.16,w); }
   else if(m==4||m==5||m==18){ float lo=smoothstep(.75,.0,vW.z+(n2.r-.5)*.7); alb*=.78+n1.g*.4; alb*=1.-lo*.45; alb=mix(alb,vec3(.07,.075,.04)*(.6+n3.r),lo*smoothstep(.5,.72,n2.b)*.55); alb*=1.-.3*smoothstep(.55,.75,nz(vec2(uv.x*.55,uv.y*.05)).b); }
@@ -86,10 +93,13 @@ void main(){
   else if(m==7){ alb*=1.-.35*grime; gloss*=1.-.5*grime; }
   else if(m==9||m==14){ float ru=B.w; vec3 rc=mix(vec3(.2,.09,.042),vec3(.1,.055,.035),n3.g)*(.55+n3.r*.8); if(m==9&&uKind==1&&an.z<.5&&vIn<.5){ alb*=.72+.28*sin(uv.x*28.); N=normalize(N+T*cos(uv.x*28.)*.45); }
     if(m==14) alb=mix(vec3(dot(alb,vec3(.33))),alb,.62)*.62; float dirt=m==14?smoothstep(.95,.1,vW.z)*.75+smoothstep(.36,.7,n2.b*.6+n1.r*.4)*.6:grime*.35; gloss=m==14?.88:.62; spec=m==14?.3:.16; ru*=uKind==6?.35:m==14?smoothstep(.38,.6,n1.g+(1.-vW.z)*.1):1.; alb=mix(alb,rc,ru); alb=mix(alb,vec3(.13,.115,.09)*(.6+n3.r*.6),dirt*.85); float dl=max(ru,dirt); gloss=mix(gloss,.08,dl); spec=mix(spec,.02,dl); ao=1.; }
-  else if(m==10){ gloss=.95; spec=.45; alb*=.55; float du=smoothstep(.35,.8,n2.r*.6+n1.g*.5); alb=mix(alb,vec3(.14,.135,.12),du*.4); spec*=1.-du*.65; }
+  else if(m==10){ gloss=.95; spec=.45; alb*=.55; float du=smoothstep(.35,.8,n2.r*.6+n1.g*.5); alb=mix(alb,vec3(.14,.135,.12),du*.4); spec*=1.-du*.65;
+    if(uGlow>0.&&uKind==1){ // 불 켜진 창: 커튼 주름, 블라인드, 또는 등이 보이는 맨 유리
+      bool shop=vL.z<.95||vL.z>1.95||uStyle>9.5; int k=int(uStyle+.5)%10; float g=k==0?.62+.3*sin(vL.x*52.+sin(vL.z*3.)*.8):k==1?.35+.65*smoothstep(.25,.4,abs(fract(vL.z*17.)-.5)):.55+.9*exp(-9.*dot(vL.xz-vec2(.62,1.78),vL.xz-vec2(.62,1.78)))-.35*smoothstep(1.16,1.1,vL.z+.12*step(.55,vL.x)); g*=.72+.4*smoothstep(.9,2.,vL.z);
+      emit=(uStyle>9.5?vec3(.78,.9,.84):vec3(1.,.6,.24))*g*uGlow*(1.-uReveal)*(1.-du*.35)*1.15; } }
   else if(m==12) emit=vC*(2.2+.8*sin(uTime*13.+vW.x*9.));
   else if(m==13) alb*=.55+n2.r*.8;
-  else if(m==16){ vec3 s=texture(uSign,vC.rg).rgb; alb=s*(.4+n2.r*.5)*(1.-.5*grime); float sr=smoothstep(.6,.72,n1.g*.5+n2.b*.55); alb=mix(alb,vec3(.15,.075,.04),sr*.75); }
+  else if(m==16){ vec3 s=texture(uSign,vC.rg).rgb; alb=s*(.4+n2.r*.5)*(1.-.5*grime); float sr=smoothstep(.6,.72,n1.g*.5+n2.b*.55); alb=mix(alb,vec3(.15,.075,.04),sr*.75); emit=(s*1.7+s*s*1.4)/(1.+dot(s,vec3(1.1)))*uGlow*(1.-sr*.75)*(1.-.45*grime)*(.85+.15*sin(vC.r*40.)); }
   else if(m==20){ if(n2.r*.8+n3.g*.5+A.a*.3<.72) discard; alb*=.75; }
   else if(m==21){ float b=fract(vW.z*7.+vC.r*9.); alb*=.5+n3.r*.5; alb=mix(alb,vec3(.34,.32,.27)*(.6+n3.g*.5),step(.35,b)*step(b,.62)*.75); gloss=.45; spec=.06; }
   // 인물: 옷감, 주름, 봉제선, 얼굴
@@ -141,6 +151,10 @@ void main(){
   vec3 pt=vec3(0.); { vec2 lq=(W.xy+N0.xy*.14-uLM.xy)*uLM.z*.5+.5; vec4 b=texture(uLB,lq); if(b.w>.0005){ pt=texture(uLA,lq).rgb*uLM.w*exp(-max(W.z-2.8,0.)*.5); vec3 l=normalize(b.xyz/b.w*2.-1.); L+=pt*(max(dot(N,l),0.)*.9+.12)*mix(1.,ao,.7); S+=pt*pow(max(dot(N,normalize(l+V)),0.),exq)*spec*(1.+gloss*2.); } }
   vec3 col=alb*L+S+emit;
   float fr=pow(1.-max(dot(N,V),0.),4.); if(spec>.1) col+=mix(uAmb,uAmbIn*.4,inn)*(spec*.35+fr*gloss)*.9;
+#if Q>0
+  // 고인 물은 거울처럼, 젖은 아스팔트는 흐릿하게 되비친다
+  if(uMirK.z>0.&&gnd&&m==1&&pool+damp>.03){ vec2 sp=gl_FragCoord.xy*uMirK.xy+(rip*.014+(n2.ga-.5)*.006+(n3.rg-.5)*damp*.03); vec4 r0=textureLod(uMir,sp,.25); vec3 rf=r0.rgb; float solid=r0.a; rf*=rf; if(pool<.98){ vec4 bl=vec4(0.); for(int i=0;i<4;i++){ vec4 t=textureLod(uMir,sp+vec2((fract(d*7.+float(i)*.37)-.5)*.014,(float(i)+d-2.)*.016),1.6); bl+=vec4(t.rgb*t.rgb,t.a); } rf=mix(bl.rgb*.25,rf,pool); solid=mix(bl.a*.25,solid,pool); } rf*=2.*mix(.35+nz(vW.xy*.05+uTime*.002).g*.6,1.,solid); float k=uMirK.z*(pool*(.4+.45*fr)+damp*.13)*mix(.6,1.,solid); col=mix(col,rf,k); S+=rf*k*.55; }
+#endif
   if(uKind==3){ float rim=pow(1.-max(dot(N,V),0.),2.6); col+=rim*(uAmb*.55+uAmbIn*.28+uSunCol*sh*.22+pt*.16+vec3(.022,.032,.048))*(.25+.75*max(N.z,0.))*mix(.5,1.,min(1.,dot(alb,vec3(2.)))); } // 어두워도 윤곽은 읽히게
   col+=uHit*vec3(.16,.03,.02);
   // 플레이어 시야 밖은 어둡고 색이 빠진다. 경계는 거리에 따라 부드럽게
@@ -154,9 +168,15 @@ void main(){
   col=mix(col,uFogCol+L*uFogCol*.35,fg);
   col*=1.18; col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
   // 불투명한 면의 알파에는 번질 만큼의 세기를 적는다 (등, 불꽃, 젖은 반사)
-  if(uKind!=5) alpha=m==12?1.:clamp(dot(S,vec3(.33))*.5-.05,0.,.5);
-  o=vec4(pow(clamp(col,0.,1.),vec3(.4545)),alpha);
+  if(uKind!=5) alpha=m==12?1.:clamp(max(dot(S,vec3(.33))*.5-.05,0.)+dot(emit,vec3(.3)),0.,.75);
+  o=vec4(pow(clamp(col,0.,1.),vec3(.4545))+(d-.5)/255.,uKind==5?alpha:alpha+(d-.5)/255.); // 8비트 색 단계가 줄무늬로 보이지 않게 흩뜨린다
 }`;
+
+/** 물에 비칠 장면. 작은 화면에 그리므로 무늬는 빼고 색·빛만 남긴다 */
+export const FS_MIRROR = HEAD + `in vec3 vW, vN, vC, vL; flat in int vMat; in float vIn; out vec4 o; uniform sampler2D uSign, uLA; uniform vec4 uLM; uniform vec3 uSunDir, uSunCol, uAmb; uniform float uGlow, uStyle;
+void main(){ if(vW.z<.03) discard; vec3 N=normalize(vN), alb=vC*.8, e=vec3(0.); vec3 L=uAmb*(.8+.3*N.z)+uSunCol*max(dot(N,uSunDir),0.)*.8; vec2 lq=(vW.xy+N.xy*.2-uLM.xy)*uLM.z*.5+.5; L+=texture(uLA,lq).rgb*uLM.w*.55*exp(-max(vW.z-2.8,0.)*.5);
+ if(vMat==16){ alb=texture(uSign,vC.rg).rgb; e=(alb*1.7+alb*alb*1.4)/(1.+dot(alb,vec3(1.1)))*uGlow; alb*=.5; } else if(vMat==12) e=vC*2.4; else if(vMat==10){ alb*=.4; e=(uStyle>9.5?vec3(.78,.9,.84):vec3(1.,.6,.24))*uGlow; }
+ o=vec4(sqrt(clamp((alb*L+e)*.5,0.,1.)),1.); }`;
 
 export const VS_FLAT = HEAD + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aCol; layout(location=2) in float aSize; uniform mat4 uVP; uniform float uPx; out vec4 vC;

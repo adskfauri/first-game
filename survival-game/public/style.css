@@ -247,3 +247,9 @@ h1 { letter-spacing: -.045em; font-weight: 900; color: #d9cfb6; -webkit-mask-ima
 #panel #list { grid-auto-rows: max-content; } #panel #list .skill { padding: 6px 4px 9px; } .skill .tx i { display: block; height: 3px; margin-top: 6px; border-radius: 2px; background: linear-gradient(90deg, #dba545 calc(var(--k) * 100%), rgba(196, 184, 150, .18) 0); }
 @media (min-width: 760px) { .picks section > div { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 480px) { .picks { gap: 10px; } .picks button { padding: 6px 9px; } }
+
+/* 확대·축소 */
+#zoom { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; } #zoom button { width: 32px; height: 32px; padding: 7px; border: 0; border-radius: 10px; color: #f4f1ea; background: rgba(24, 27, 29, .62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); pointer-events: auto; touch-action: none; } #zoom button:active { filter: brightness(1.4); } #zoom button:disabled { opacity: .35; } #zoom svg { display: block; width: 100%; height: 100%; }
+.touch #zoom { position: absolute; top: 38px; right: 104px; margin: 0; } .touch #zoom button { width: 44px; height: 36px; padding: 7px 11px; }
+@media (min-width: 700px) and (min-height: 600px) { .touch #zoom { top: 58px; right: 168px; gap: 8px; } .touch #zoom button { width: 60px; height: 48px; padding: 12px 18px; } }
+@media (orientation: landscape) and (max-height: 345px) { .touch #zoom { right: 262px; top: 50px; } }
