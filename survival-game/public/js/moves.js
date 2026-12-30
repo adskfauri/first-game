@@ -43,8 +43,8 @@ const mark = (g, w) => { w.ch = 1; g.flow = null; g.emit('win'); };
 export function openWin(g, w) { if (w.st || w.boards) return; w.st = 1; mark(g, w); trip(g, w.b); g.sfx('door', w.cx, w.cy); g.noise(w.cx, w.cy, 3, 0.25); }
 export function closeWin(g, w) { if (w.st !== 1) return; w.st = 0; mark(g, w); g.sfx('doorclose', w.cx, w.cy); g.noise(w.cx, w.cy, 2.5, 0.2); }
 /** 유리를 깬다. 소리가 크다 */
-export function breakWin(g, w, hot = false) {
-  if (w.st === 2) return; w.st = 2; w.hp = 0; mark(g, w); trip(g, w.b); g.sfx('glass', w.cx, w.cy, 1.4); g.noise(w.cx, w.cy, WIN_NOISE, 0.6, hot);
+export function breakWin(g, w, hot = false, theirs = false) {
+  if (w.st === 2) return; w.st = 2; w.hp = 0; mark(g, w); if (!theirs) trip(g, w.b); else if (g.near(w, 16)) g.toast('창문이 깨졌다! 놈들이 넘어온다', 1); g.sfx('glass', w.cx, w.cy, 1.4); g.noise(w.cx, w.cy, WIN_NOISE, 0.6, hot);
   for (let i = 0; i < 14; i++) g.part(w.cx, w.cy, w.sill + g.r() * 0.9, { c: [0.45, 0.52, 0.55], v: 2, s: 0.035, T: 0.7 });
 }
 /** 휘둘러 닿는 닫힌 창 */

@@ -163,7 +163,7 @@ export class World {
     this.doorAt = new Map();
     this.buckets = Array.from({ length: W * H }, () => []);
     this.build();
-    this.findWins(); this.fillLoot(seed); this.seal();
+    this.findWins(); this.findHops(); this.fillLoot(seed); this.seal();
   }
   e(x, y) { return y * (W + 1) + x; }
   inside(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
@@ -297,6 +297,12 @@ export class World {
     const r = rng(this.seed ^ 0x77e1), rc = rng(this.seed ^ 0x2c19); this.wins = []; this.winAt = new Map();
     for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) for (const d of ['h', 'v']) { const k = this.e(x, y); if ((d === 'h' ? this.wallN : this.wallW)[k] !== WINDOW) continue; const q = r(), cx = d === 'h' ? x + 0.5 : x, cy = d === 'h' ? y : y + 0.5, a = this.buildingAt(cx - (d === 'v' ? 0.5 : 0), cy - (d === 'h' ? 0.5 : 0)), b = a >= 0 ? a : this.buildingAt(cx, cy), type = this.buildings[b].type, w = { i: this.wins.length, win: 1, d, x, y, b, cx, cy, sill: type !== 'house' && type !== 'ware' ? 0.55 : 0.95, st: b && q < 0.22 ? 2 : 0, hp: 25, boards: 0, bhp: 0, shake: 0, cur: !b || type === 'house' && rc() < 0.5 ? 1 : 0 }; this.wins.push(w); this.winAt.set(d + k, w); }
   }
+  /** 양쪽에 설 자리가 있어 넘을 수 있는 담·창문인가. 가구나 나무에 막힌 곳은 처음부터 뺀다 */
+  hoppable(d, x, y) { return this.hops.has(d + this.e(x, y)); }
+  findHops() {
+    this.hops = new Set(); const free = (X, Y) => this.inside(X, Y) && !this.blocked[(Y | 0) * W + (X | 0)] && !this.overlaps(X, Y, 0.27);
+    for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) for (const d of ['h', 'v']) { const v = (d === 'h' ? this.wallN : this.wallW)[this.e(x, y)]; if (v !== FENCE && v !== WINDOW) continue; if ([-0.42, 0.42].every((s) => (d === 'h' ? free(x + 0.5, y + s) : free(x + s, y + 0.5)))) this.hops.add(d + this.e(x, y)); }
+  }
   win(d, x, y) { return this.winAt.get(d + this.e(x, y)); }
   /** 손과 무기가 막히는가: 울타리 너머와 열린 창으로는 닿는다 */
   reachEdge(d, x, y) {
@@ -360,12 +366,13 @@ export class World {
 
   // ── 길찾기 ──
   /** 옆 칸으로 가는 비용. 막혔으면 0 */
-  stepCost(x, y, dx, dy) {
+  stepCost(x, y, dx, dy, walk = false) {
     const nx = x + dx, ny = y + dy;
     if (!this.inside(nx, ny) || this.blocked[ny * W + nx]) return 0;
     const d = dx ? 'v' : 'h', ex = dx > 0 ? nx : x, ey = dy > 0 ? ny : y;
     const v = d === 'h' ? this.wallN[this.e(ex, ey)] : this.wallW[this.e(ex, ey)];
     if (!v) return 1;
+    if (v === FENCE || v === WINDOW) { if (walk || !this.hoppable(d, ex, ey)) return 0; const w = v === WINDOW && this.win(d, ex, ey); return !w ? 5 : w.boards ? 11 + w.boards * 6 : w.st ? 6 : 11; }
     if (v !== DOOR) return 0;
     const door = this.door(d, ex, ey);
     return door.open ? 1.2 : 7 + door.boards * 6;
@@ -374,7 +381,7 @@ export class World {
   /** 차·울타리 사이에 갇혀 길이 닿지 않는 자리. 아무도 나타나지 않게 한다 */
   seal() {
     const seen = new Uint8Array(W * H), h = this.buildings[0], q = [(h.y + 2) * W + h.x + 2]; this.sealed = new Set(); seen[q[0]] = 1;
-    for (const k of q) for (const [dx, dy] of N4) { const x = k % W, y = (k / W) | 0, n = k + dy * W + dx; if (this.inside(x + dx, y + dy) && !seen[n] && this.stepCost(x, y, dx, dy)) { seen[n] = 1; q.push(n); } }
+    for (const k of q) for (const [dx, dy] of N4) { const x = k % W, y = (k / W) | 0, n = k + dy * W + dx; if (this.inside(x + dx, y + dy) && !seen[n] && this.stepCost(x, y, dx, dy, true)) { seen[n] = 1; q.push(n); } }
     for (let k = 0; k < W * H; k++) if (!seen[k] && !this.blocked[k]) this.sealed.add(k);
   }
   flow(tx, ty, limit = 90) {

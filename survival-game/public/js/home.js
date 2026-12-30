@@ -4,6 +4,7 @@ import { ITEMS, makeItem } from './items.js';
 import * as FD from './food.js';
 import * as MV from './moves.js';
 import { roomLight } from './town.js';
+import { corpseAlts } from './horde.js';
 
 export const RAIN_MAX = 12, FUEL_CAN = 10, FUEL_MAX = 30, GEN_NOISE = 13, CURTAIN_CLOTH = 2, GLOW = 18;
 export const SITES = ['rain', 'gen'];
@@ -51,6 +52,7 @@ export function alts(g, t) {
   if (t.type === 'win' && inside(g, o)) { if (o.cur) L.push([o.cur === 2 ? '커튼 걷기' : '커튼 치기', () => curtain(g, o)]); else if (g.count('cloth') >= CURTAIN_CLOTH) L.push([`커튼 달기 (천 ${CURTAIN_CLOTH})`, () => curtain(g, o)]); }
   if (t.type === 'win' && o.st === 1 && !o.boards) L.push(['창문 닫기', () => MV.closeWin(g, o)]);
   if (t.type === 'box' && o.f?.kind === 'stove' && FD.wired(g, o.b)) L.push(['요리하기', () => g.emit('cook')]);
+  if (t.type === 'corpse' || t.type === 'box' && g.corpses.includes(o)) L.push(...corpseAlts(g, o));
   if (t.type === 'door' && g.inB >= 0 && g.inB === o.b && FD.wired(g, o.b)) L.push([dark(g) ? '불 켜기' : '불 끄기', () => { const F = g.town.off, i = F.indexOf(g.inB); if (i >= 0) F.splice(i, 1); else F.push(g.inB); g.sfx('click'); }]);
   if (t.type === 'site' && o.k === 'gen' && g.count('fuel') && g.town.gf > 0) L.push(['연료 넣기', () => refuel(g)]);
   return L.slice(0, 2);

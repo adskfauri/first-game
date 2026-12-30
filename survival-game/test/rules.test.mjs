@@ -23,7 +23,7 @@ test('첫 좀비는 골목에서 1:1: 반경 10m 안에 다른 야외 좀비가 
   for (let seed = 1; seed <= 20; seed++) { const g = new Game({ seed }), f = g.zombies.find((z) => z.first); assert.equal(g.zombies.filter((z) => z !== f && g.world.buildingAt(z.x, z.y) < 0 && Math.hypot(z.x - f.x, z.y - f.y) < 10 && Math.hypot(z.x - g.p.x, z.y - g.p.y) < 24).length, 0); assert.ok(!g.zombies.some((z) => g.world.buildingAt(z.x, z.y) === 0)); }
 });
 test('밤 무리는 닫힌 문으로 몰려와 바리케이드를 차례로 부순다 (피격 간격 0.4초 이상, 균열 단계 0→3)', () => {
-  const g = mk(); g.god = 1; g.p.x = 54.5; g.p.y = 69; g.t = 24 * 2 + 22; g.hordeDay = 3; const d = g.world.doors.find((v) => v.b === 0 && v.side === 's'); d.boards = 2; d.bhp = 2 * BOARD_HP; const e = g.world.doors.find((v) => v.b === 0 && v.side === 'e'); e.boards = 4; e.bhp = 4 * BOARD_HP;
+  const g = mk(); g.god = 1; g.p.x = 54.5; g.p.y = 69; g.t = 24 * 2 + 22; g.hordeDay = 3; const d = g.world.doors.find((v) => v.b === 0 && v.side === 's'); d.boards = 2; d.bhp = 2 * BOARD_HP; const e = g.world.doors.find((v) => v.b === 0 && v.side === 'e'); e.boards = 4; e.bhp = 4 * BOARD_HP; for (const w of g.world.wins) if (w.b === 0) { w.boards = 4; w.bhp = 4 * BOARD_HP; }
   for (let i = 0; i < 6; i++) g.zombie(53 + i * 0.7, 76, { st: 'horde', horde: true, lost: 0 }); let last = -9, gap = 9; const stages = new Set(), o = g.hitDoor.bind(g); g.hitDoor = (x, k) => { const r = o(x, k); if (r && x === d) { gap = Math.min(gap, g.now - last); last = g.now; stages.add(g.boardStage(d)); } return r; };
   let t = 0; while (!d.broken && t < 200) { run(g, 1); t++; } assert.ok(d.broken, '문이 뚫려야 한다'); assert.ok(gap >= 0.399, `최소 간격 ${gap}`); assert.deepEqual([...stages].sort(), [0, 1, 2, 3]); assert.ok(t > 30, `너무 빨리 뚫림 ${t}초`);
 });

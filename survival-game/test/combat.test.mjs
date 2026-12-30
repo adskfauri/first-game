@@ -21,7 +21,7 @@ test('겨눈 채 뒷걸음질하면 적을 보면서 물러난다', () => { cons
 test('울타리: 다가가 E를 누르면 넘고, 그동안 순간이동하지 않는다', () => {
   const { g, d } = atFence(), p = g.p, k = d === 'h' ? 'y' : 'x', from = p[k]; assert.equal(g.target()?.type, 'fence'); g.interact(); assert.ok(p.hop); let was = p[k], top = 0; while (p.hop) { g.step(DT, IDLE); assert.ok(Math.abs(p[k] - was) < 0.05); was = p[k]; top = Math.max(top, p.hopZ); } assert.ok(p[k] > from + 0.7 && top > 0.8 && p.hopZ === 0); assert.equal(g.world.overlaps(p.x, p.y, 0.26), false);
 });
-test('울타리 너머로 긴 무기가 닿고, 놈은 길을 돌아온다', () => { const { g, d } = atFence(), p = g.p; const zx = p.x + (d === 'h' ? 0 : 1.3), zy = p.y + (d === 'h' ? 1.3 : 0); g.zombie(zx, zy, { hp: 200, st: 'x' }); p.swing = { t: 0, T: 1, hit: true }; g.melee(g.weaponDef()); assert.ok(g.zombies[0].hp < 200); });
+test('울타리 너머로 긴 무기가 닿는다', () => { const { g, d } = atFence(), p = g.p; const zx = p.x + (d === 'h' ? 0 : 1.3), zy = p.y + (d === 'h' ? 1.3 : 0); g.zombie(zx, zy, { hp: 200, st: 'x' }); p.swing = { t: 0, T: 1, hit: true }; g.melee(g.weaponDef()); assert.ok(g.zombies[0].hp < 200); });
 test('창문: 닫힌 창은 막고, 열면 넘을 수 있고, 깨면 크게 소리가 난다', () => {
   const { g, v } = atWin(0), p = g.p; assert.equal(g.world.los(p.x, p.y, 2 * v.cx - p.x, 2 * v.cy - p.y, 2), false); assert.equal(g.target()?.label, '창문 열기'); g.interact(); assert.equal(v.st, 1); assert.equal(g.world.los(p.x, p.y, 2 * v.cx - p.x, 2 * v.cy - p.y, 2), true); g.interact(); assert.ok(p.hop); go(g, 2); assert.equal(g.inB, v.b);
   const b = atWin(0); b.g.melee(b.g.weaponDef()); assert.equal(b.v.st, 2); assert.ok(b.g.lastNoise.r >= MV.WIN_NOISE);
