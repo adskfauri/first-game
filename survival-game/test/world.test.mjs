@@ -78,3 +78,11 @@ test('아이템·제작·루팅표 참조가 모두 유효하다', () => {
   for (const t of Object.values(LOOT)) for (const [id, , a, b] of t) assert.ok(ITEMS[id] && a <= b, id);
   for (const f of Object.values(FURN)) if (f[4]) assert.ok(LOOT[f[4]], f[4]);
 });
+
+test('길찾기: 좀비가 나타날 수 있는 자리는 모두 집과 이어져 있다', () => {
+  for (const seed of [1, 36, 82]) {
+    const w = new World(seed), h = w.buildings[0], f = w.flow(h.x + 2.5, h.y + 2.5, 2000), bad = [];
+    for (let y = 1; y < 119; y++) for (let x = 1; x < 119; x++) if (!w.blocked[y * 120 + x] && !w.sealed.has(y * 120 + x) && !w.overlaps(x + 0.5, y + 0.5, 0.27) && f[y * 120 + x] >= 1e8) bad.push([x, y]);
+    assert.deepEqual(bad, []); assert.ok(w.sealed.size < 20, `갇힌 칸 ${w.sealed.size}`);
+  }
+});

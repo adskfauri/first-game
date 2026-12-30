@@ -1,6 +1,6 @@
 // 사람 형상: 부위별 거리장(SDF)을 매끄럽게 합쳐 표면을 뽑고(surface nets) 뼈 가중치를 붙인다.
 // 상자를 이어 붙인 블록형 인형이 아니라 이어진 몸으로 보이게 하는 것이 목적이다.
-import { mul, trs, lerp, clamp, xf, invert } from './util.js';
+import { mul, trs, lerp, clamp, xf, invert, smooth } from './util.js';
 
 // 뼈: 골반, 허리, 가슴, 머리, 왼팔(위·아래), 오른팔, 왼다리(위·아래), 오른다리, 발(왼·오)
 export const JOINTS = [[0, 0, 0.95], [0, 0, 1.08], [0, 0, 1.25], [0, 0, 1.5], [0, 0.18, 1.41], [0, 0.33, 1.17], [0, -0.18, 1.41], [0, -0.33, 1.17], [0, 0.095, 0.92], [0, 0.1, 0.5], [0, -0.095, 0.92], [0, -0.1, 0.5], [0, 0.105, 0.09], [0, -0.105, 0.09]];
@@ -124,6 +124,24 @@ function reach(chest, side, h, pole, up, lo) {
   mul(chest, aim(S, S, basis(sub(E, S), P0), basis(sub(e, S), q), new Float32Array(16)), up); mul(chest, aim(E, e, basis(sub(W, E), P0), basis(sub(t, e), q), new Float32Array(16)), lo);
 }
 const TJ = JOINTS.map((j) => trs(j[0], j[1], j[2])), TI = JOINTS.map((j) => trs(-j[0], -j[1], -j[2]));
+/** 다리: 엉덩이에서 발목까지 두 뼈를 잇고 무릎은 앞으로 굽힌다. root 좌표에서 계산한다 */
+const FWD = [1, 0, 0];
+function step(root, pelvis, side, t, pitch, out) {
+  const i = side > 0 ? 8 : 10, f = side > 0 ? 12 : 13, H = JOINTS[i], K = JOINTS[i + 1], A = JOINTS[f], o = xf(pelvis, ...H), l1 = Math.hypot(...sub(K, H)), l2 = Math.hypot(...sub(A, K)), v = sub(t, o), L = Math.min(Math.hypot(...v), (l1 + l2) * 0.998), d = nrm(v), a = (l1 * l1 - l2 * l2 + L * L) / (2 * L), b = Math.sqrt(Math.max(0, l1 * l1 - a * a)), pole = [1, side * 0.12, 0], q = nrm(sub(pole, d.map((x) => x * dot(pole, d)))), e = [0, 1, 2].map((c) => o[c] + d[c] * a + q[c] * b), w = [0, 1, 2].map((c) => o[c] + d[c] * L);
+  mul(root, aim(H, o, basis(sub(K, H), FWD), basis(sub(e, o), q), tmpA), out[i]); mul(root, aim(K, e, basis(sub(A, K), FWD), basis(sub(w, e), q), tmpA), out[i + 1]); mul(root, mul(trs(w[0], w[1], w[2], 0, pitch, side * 0.1, tmpA), TI[f], tmpB), out[f]);
+}
+const STEP = 0.8; // 한 발이 땅에 붙어 있는 동안 몸이 나아가는 거리(m)의 한도
+/**
+ * 걸음: 디딘 발은 땅에 붙어 몸이 나아간 만큼 정확히 뒤로 가고, 뜬 발은 들려서 앞으로 간다.
+ * 위상이 2π 도는 동안 몸은 2π/gait만큼 나아가므로, 디딘 비율을 정하면 보폭이 나온다. 반환: [앞뒤 자리, 높이, 발끝 각도]
+ */
+function foot(u, g, h, kick) {
+  const duty = Math.min(0.56, (STEP * g) / 6.2832), L = (6.2832 * duty) / g; u -= Math.floor(u);
+  // 떼기 직전에는 앞볼을, 딛는 순간에는 뒤꿈치를 축으로 발이 구른다 (발목은 앞볼에서 뒤로 13cm, 위로 9cm)
+  const roll = (up, dn) => [0.13 * (1 - Math.cos(up)) + 0.09 * Math.sin(up) - 0.05 * (1 - Math.cos(dn)) - 0.09 * Math.sin(dn), 0.13 * Math.sin(up) - 0.09 * (1 - Math.cos(up)) + 0.05 * Math.sin(dn) - 0.09 * (1 - Math.cos(dn)), up - dn], UP = 0.6, DN = 0.22;
+  if (u < duty) { const q = u / duty, [x, z, p] = roll(smooth(0.62, 1, q) * UP, (1 - smooth(0, 0.16, q)) * DN); return [L * (0.5 - q) + x, z, p]; }
+  const q = (u - duty) / (1 - duty), e = q * q * (3 - 2 * q), l = Math.sin(Math.PI * q), A = roll(UP, 0), B = roll(0, DN); return [L * (e - 0.5) + lerp(A[0], B[0], e), lerp(A[1], B[1], e) + h * l * (1 + kick * (1 - q)), lerp(UP + kick * 0.5 * l, -DN, e)];
+}
 const tmpA = new Float32Array(16), tmpB = new Float32Array(16), tmpR = new Float32Array(16);
 
 /**
@@ -132,12 +150,13 @@ const tmpA = new Float32Array(16), tmpB = new Float32Array(16), tmpR = new Float
  */
 export function pose(c, out) {
   const r = Array.from({ length: NB }, () => [0, 0, 0]);
-  const s = Math.sin(c.phase), co = Math.cos(c.phase), k = Math.min(1, c.speed / 2.2), run = clamp((c.speed - 2.6) / 1.4, 0, 1);
+  const s = Math.cos(c.phase), co = -Math.sin(c.phase), k = Math.min(1, c.speed / 2.2), run = clamp((c.speed - 2.6) / 1.4, 0, 1);
   const t = c.time, sd = c.seed ?? 0;
   let dz = 0;
   const arm = (side, pitch, out2, elbow, twist = 0) => { const i = side > 0 ? 4 : 6; r[i] = [-side * (0.52 - out2), -pitch, side * twist]; r[i + 1] = [0, -elbow, 0]; };
   const leg = (side, p, kn, out3 = 0) => { const i = side > 0 ? 8 : 10; r[i] = [side * out3, -p, side * 0.1]; r[i + 1][1] = kn; r[side > 0 ? 12 : 13][1] = p * 0.55 - kn * 0.45; };
-  let sway = 0, grip = null;
+  // go 걸음 세기, lx 앞으로 내딛는 몸, lead 앞으로 딛는 왼발
+  let sway = 0, grip = null, lx = 0, lead = 0, lift = 0; const go = c.zombie ? smooth(0.04, 0.25, c.speed) : smooth(0.12, 0.6, c.speed);
   if (c.zombie) {
     // 걸음새 셋: 한쪽 다리를 끄는 발, 앞으로 쏠리는 발, 비틀대는 발. 개체마다 고정이라 무리가 똑같이 걷지 않는다
     const ty = Math.floor((sd * 91.7) % 3), h1 = Math.sin(sd * 31), h2 = Math.sin(sd * 57 + 1), idle = Math.sin(t * 1.1 + sd * 20), id2 = Math.sin(t * 0.63 + sd * 41), side = h1 > 0 ? 1 : -1, drag = ty === 0 ? 0.3 : ty === 2 ? 0.75 : 0.9, still = 1 - k;
@@ -148,12 +167,14 @@ export function pose(c, out) {
     r[1] = [-side * 0.14 - r[0][0] * 0.6 + 0.03 * id2, 0.2 + 0.06 * h2 + (ty === 1 ? 0.14 : 0.05) * k + 0.02 * idle, -0.1 * s * k]; r[2] = [-side * 0.12, 0.24 + 0.05 * h1 + 0.025 * idle, -0.16 * s * k + side * 0.2];
     r[3] = [side * (0.3 + 0.12 * h2) + 0.06 * id2 + 0.07 * s * k, -0.1 + 0.12 * h1 + 0.04 * idle - (c.alert ? 0.2 : -0.1), 0.2 * h1 + 0.08 * id2];
     const up = c.alert ? 1.6 + 0.25 * Math.sin(sd * 11) : 0.55 + 0.15 * h2;
-    const at = c.atk > 0 ? Math.sin(Math.min(1, c.atk) * Math.PI) : 0;
+    // 팔을 쳐들며 몸을 젖혔다가(예고) 판정 순간(0.75)에 덮친다
+    const q = Math.min(1, c.atk), at = q > 0 ? (q < 0.5 ? -0.55 * smooth(0, 0.45, q) : q < 0.75 ? lerp(-0.55, 1, smooth(0.5, 0.75, q)) : 1 - smooth(0.78, 1, q)) : 0, rs = smooth(0, 0.4, q) * (1 - smooth(0.55, 0.76, q)); lx = 0.13 * at;
     // 한 팔은 앞으로 뻗고 다른 팔은 늘어져 끌린다
-    const lead = c.alert ? 1 : 0.5, w1 = 0.09 * Math.sin(t * 2.3 + sd * 9) * lead, w2 = 0.09 * Math.sin(t * 1.9 + sd * 23) * lead, both = c.alert && ty === 1 ? 0.88 : c.alert ? 0.5 : 0.35; arm(side, up - side * s * 0.16 * k + w1 + at * 0.55, 0.1, 0.5 + 0.3 * Math.abs(h2) + w2 - at * 0.4, -0.15); arm(-side, up * both + side * s * 0.24 * k + w2 + at * 1.0, 0.02, 0.28 + 0.25 * Math.abs(h1) - w1 - at * 0.2, 0.1);
-    r[2][1] += at * 0.45; r[3][1] -= at * 0.25;
+    const ld = c.alert ? 1 : 0.5, w1 = 0.09 * Math.sin(t * 2.3 + sd * 9) * ld, w2 = 0.09 * Math.sin(t * 1.9 + sd * 23) * ld, both = c.alert && ty === 1 ? 0.88 : c.alert ? 0.5 : 0.35; arm(side, up - side * s * 0.16 * k + w1, 0.1, 0.5 + 0.3 * Math.abs(h2) + w2 - at * 0.4, -0.15); arm(-side, up * both + side * s * 0.24 * k + w2, 0.02, 0.28 + 0.25 * Math.abs(h1) - w1 - at * 0.2, 0.1);
+    if (rs > 0) for (const i of [4, 6]) { r[i][1] = lerp(r[i][1], i === (side > 0 ? 4 : 6) ? -2.75 : -2.45, rs); r[i + 1][1] = lerp(r[i + 1][1], -0.75, rs); }
+    r[1][1] += Math.min(0, at) * 0.35; r[2][1] += at * 0.45; r[3][1] -= at * 0.25;
     if (c.hurt > 0) { r[1][1] -= 0.55 * c.hurt; r[2][1] -= 0.3 * c.hurt; r[3][1] -= 0.4 * c.hurt; r[2][2] += 0.5 * c.hurt * Math.sin(sd * 40 + c.hurt); }
-    dz = -0.065 - Math.abs(s) * 0.03 * k;
+    dz = -0.075 - 0.02 * k;
   } else {
     // 디딘 발은 펴고 넘기는 발은 접으며, 골반과 어깨가 반대로 돈다. 서 있을 때는 한쪽 다리에 체중을 싣는다
     const amp = lerp(0.46, 0.8, run) * k, still = 1 - k, wt = Math.sin(t * 0.4 + 0.6), br = Math.sin(t * 1.7) * 0.014, kn = (q, qc) => Math.max(0, qc) * lerp(0.95, 1.65, run) * k + Math.max(0, q) * 0.16 * k + 0.06 + run * 0.12;
@@ -170,8 +191,10 @@ export function pose(c, out) {
     if (c.two && !c.flash && !c.reload && !(c.shove > 0) && !c.act && !(c.fall > 0)) grip = c.weapon === 'gun' ? 0.33 : -0.09;
     if (c.reload) arm(1, 1.0, -0.1, 0.9 + Math.sin(t * 9) * 0.2, -0.5);
     if (c.swing >= 0) {
-      // 뒤로 당겼다가(0~0.3) 크게 휘두르고(0.3~0.55) 되돌아온다
-      const q = c.swing, w = q < 0.3 ? -(q / 0.3) : q < 0.52 ? lerp(-1, 1, (q - 0.3) / 0.22) : lerp(1, 0, (q - 0.52) / 0.48);
+      // 뒤로 당겼다가(0~0.28) 빠르게 휘두르고(0.28~0.48) 끝에서 잠깐 버틴 뒤 되돌아온다
+      const q = c.swing, w = q < 0.28 ? -1.1 * Math.sin((q / 0.28) * 1.5708) : q < 0.48 ? lerp(-1.1, 1.15, ((q - 0.28) / 0.2) ** 1.4) : 1.15 * (1 - smooth(0.54, 1, q));
+      // 서서 휘두르면 왼발을 내딛고 체중을 앞으로 싣는다
+      { const st = (1 - go) * (1 - (c.crouch ?? 0)); lead = 0.2 * smooth(0.08, 0.34, q) * (1 - smooth(0.68, 0.96, q)) * st; lift = 0.06 * st * (Math.sin(Math.PI * clamp((q - 0.08) / 0.26, 0, 1)) + Math.sin(Math.PI * clamp((q - 0.68) / 0.28, 0, 1))); lx = 0.09 * w * st; dz -= 0.045 * Math.sin(Math.PI * q) * st; }
       if (c.stab) { arm(-1, 0.8 + w * 0.75, 0.05, 1.1 - Math.max(0, w) * 1.1, 0.1); if (c.two) arm(1, 0.8 + w * 0.5, -0.1, 0.9 - Math.max(0, w) * 0.6, -0.5); r[2][2] += w * 0.35; r[1][1] += Math.max(0, w) * 0.25; } else {
         arm(-1, 1.25 + (w < 0 ? -w * 0.5 : -w * 0.3), 0.1 + (w < 0 ? -w * 0.3 : 0), 0.7 - w * 0.55, -0.2 + w * 0.9); if (c.two) arm(1, 1.2 + (w < 0 ? -w * 0.4 : -w * 0.3), -0.1, 0.8 - w * 0.4, -0.8 + w * 0.6);
         r[1][2] += w * 0.45; r[2][2] += w * 0.65; r[3][2] -= w * 0.7; r[1][1] += Math.max(0, w) * 0.2;
@@ -181,15 +204,27 @@ export function pose(c, out) {
     if (c.crouch) { const q = c.crouch; dz = -0.27 * q; for (const side of [1, -1]) { const i = side > 0 ? 8 : 10; r[i][1] -= 0.95 * q; r[i + 1][1] += 1.45 * q; r[side > 0 ? 12 : 13][1] -= 0.5 * q; } r[1][1] += 0.4 * q; r[2][1] += 0.12 * q; r[3][1] -= 0.4 * q; }
     if (c.act) { r[1][1] += 0.45; r[2][1] += 0.2; arm(1, 0.9 + Math.sin(t * 7) * 0.2, 0, 0.7, -0.2); arm(-1, 0.9 + Math.cos(t * 6) * 0.2, 0, 0.7, -0.2); }
     if (c.hurt > 0) { r[1][1] -= 0.25 * c.hurt; r[3][1] -= 0.2 * c.hurt; }
-    dz += -0.028 * Math.abs(s) * k * (1 - run) + run * (0.035 * Math.abs(co) - 0.045) * k - 0.006;
+    dz += -0.045 * k - run * 0.015 - 0.006;
   }
   const f = c.fall ?? 0, e = f * f * (3 - 2 * f);
-  if (e > 0) { const fd = c.fallDir ?? -1; arm(1, 0.3 * (1 - e) + 0.4 * Math.sin(sd * 9), 0.6 * e, 0.3); arm(-1, 0.7 * Math.sin(sd * 5), 0.8 * e, 0.6); r[8][1] = -0.25 * e; r[9][1] = 0.5 * e; r[10][0] = -0.2 * e; r[1][1] *= 1 - e; r[2][1] *= 1 - e; r[3] = [0.4 * e * Math.sin(sd * 3), 0.1, 0.5 * e * Math.sin(sd * 19)]; trs(c.x, c.y, dz * (1 - e) + (c.z ?? 0) + 0.13 * e, 0, 0, c.a, tmpA); trs(0, 0, 0, 0, fd * e * 1.5, 0, tmpB); mul(tmpA, tmpB, tmpR); } else trs(c.x - Math.sin(c.a) * sway, c.y + Math.cos(c.a) * sway, dz + (c.z ?? 0), 0, 0, c.a, tmpR);
-  const root = tmpR.slice(); if (c.scale) for (let i = 0; i < 12; i++) root[i] *= c.scale;
+  // 발 자리: 움직이는 쪽으로 보폭을 놓는다. 보는 쪽과 걷는 쪽이 달라도(조준하며 옆걸음) 디딘 발은 밀리지 않는다
+  const legs = e > 0 || !(go > 0 || lead || lx) ? null : [1, -1].map((sg) => {
+    const ca = Math.cos(c.a), sa = Math.sin(c.a), mx = c.mx || c.my ? c.mx * ca + c.my * sa : 1, my = c.mx || c.my ? c.my * ca - c.mx * sa : 0, z = c.zombie, lame = z && (Math.sin(sd * 31) > 0 ? 1 : -1) === sg ? 0.35 : 1, u = c.phase / 6.2832 + (sg > 0 ? 0 : 0.5), g = c.gait ?? 3.3;
+    const [o, h, pt] = foot(u, g, z ? 0.075 * lame : lerp(0.085, 0.15, run) * (1 - 0.3 * (c.crouch ?? 0)), z ? 0 : run * 1.2); return { sg, x: mx * o + Math.abs(my) * h * (sg > 0 ? 0.9 : -0.9), y: sg * (z ? 0.125 : 0.105) + my * o, z: 0.09 + h, p: pt * clamp(mx * 1.5, -0.5, 1) };
+  });
+  if (legs && go > 0) { let low = 0; for (const l of legs) low = Math.min(low, l.z + Math.sqrt(Math.max(0.2, 0.815 ** 2 - (l.x - lx) ** 2 - (l.y - l.sg * 0.095 - sway) ** 2)) - 0.92 - dz); dz += low * go; }
+  if (e > 0) { const fd = c.fallDir ?? -1; arm(1, 0.3 * (1 - e) + 0.4 * Math.sin(sd * 9), 0.6 * e, 0.3); arm(-1, 0.7 * Math.sin(sd * 5), 0.8 * e, 0.6); r[8][1] = -0.25 * e; r[9][1] = 0.5 * e; r[10][0] = -0.2 * e; r[1][1] *= 1 - e; r[2][1] *= 1 - e; r[3] = [0.4 * e * Math.sin(sd * 3), 0.1, 0.5 * e * Math.sin(sd * 19)]; trs(c.x, c.y, dz * (1 - e) + (c.z ?? 0) + 0.13 * e, 0, 0, c.a, tmpA); trs(0, 0, 0, 0, fd * e * 1.5, 0, tmpB); mul(tmpA, tmpB, tmpR); } else trs(c.x - Math.sin(c.a) * sway + Math.cos(c.a) * lx, c.y + Math.cos(c.a) * sway + Math.sin(c.a) * lx, dz + (c.z ?? 0), 0, 0, c.a, tmpR);
+  const root = tmpR.slice(), flat = legs && go < 1 ? invert(tmpR) : null; let pelvis = null; if (c.scale) for (let i = 0; i < 12; i++) root[i] *= c.scale;
   for (let i = 0; i < NB; i++) {
     const [rx, ry, rz] = r[i];
     mul(TJ[i], trs(0, 0, 0, rx, ry, rz, tmpA), tmpB); mul(tmpB, TI[i], tmpA);
-    mul(PARENT[i] < 0 ? root : out[PARENT[i]], tmpA, out[i]);
+    if (!i && legs) pelvis = tmpA.slice(); mul(PARENT[i] < 0 ? root : out[PARENT[i]], tmpA, out[i]);
+  }
+  if (legs) for (const l of legs) {
+    let to = [l.x - lx, l.y - sway, l.z - dz], pt = l.p;
+    // 멈춰 설 때는 서 있는 자세의 발 자리로 섞는다. 내딛는 동안에도 두 발은 땅에 남는다
+    if (go < 1) { const F = l.sg > 0 ? 12 : 13, a0 = xf(out[F], ...JOINTS[F]); const q = c.scale ? a0.map((v, i) => (i < 2 ? (i ? c.y : c.x) + (v - (i ? c.y : c.x)) / c.scale : (c.z ?? 0) + (v - (c.z ?? 0)) / c.scale)) : a0, b = xf(flat, ...q); b[0] += (l.sg > 0 ? lead : -lead * 0.3) - lx; if (lead || lx) b[2] = Math.max(0.09 - dz, b[2] + (l.sg > 0 ? lift : 0)); to = to.map((v, i) => lerp(b[i], v, go)); pt *= go; }
+    step(root, pelvis, l.sg, to, pt, out);
   }
   if (grip !== null) { const m = handMatrix(out, c.weapon === 'gun', false), h = xf(invert(out[2]), ...xf(m, grip, 0, c.weapon === 'gun' ? -0.02 : 0)); reach(out[2], 1, h, [-0.35, 0.75, -0.6], out[4], out[5]); }
   return out;

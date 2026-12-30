@@ -18,7 +18,7 @@ function grain() {
   root.setProperty('--worn', make(420, 160, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 1500; i++) { x.globalAlpha = R() * 0.75; x.beginPath(); x.ellipse(R() * w, R() * h, R() * R() * 5, R() * 0.9, R() * 0.5 - 0.25, 0, 7); x.fill(); } }));
 }
 export const CAUSE = { bleed: '과다 출혈', infect: '상처 감염', starve: '굶주림', thirst: '탈수', front: '정면 전투에서 쓰러짐', blind: '시야 사각에서 습격당함', noise: '소음에 이끌린 좀비에게 당함', horde: '무리에 짓밟힘' };
-const TIP = { bleed: '출혈은 멈추지 않는다. 붕대를 핫바에 두고 바로 감자.', infect: '감염은 항생제로만 완전히 낫는다. 약국을 먼저 털자.', starve: '통조림은 상하지 않는다. 편의점과 찬장을 우선 수색하자.', thirst: '4일차까지는 싱크대에서 병을 채울 수 있다.', front: '팔을 드는 예고 동작이 보이면 물러나거나 밀쳐내자.', blind: '화면 가장자리의 붉은 표시는 뒤쪽 위협이다.', noise: '바닥에 퍼지는 링 안의 좀비는 모두 그 소리를 듣는다.', horde: '해가 지기 전에 문마다 판자를 2장 이상 박아 두자.' };
+const TIP = { bleed: '출혈은 멈추지 않는다. 마지막으로 맞은 뒤 45초는 버티니 떨어져서 붕대를 감자.', infect: '감염은 항생제로만 완전히 낫는다. 약국을 먼저 털자.', starve: '통조림은 상하지 않는다. 편의점과 찬장을 우선 수색하자.', thirst: '4일차까지는 싱크대에서 병을 채울 수 있다.', front: '팔을 드는 예고 동작이 보이면 물러나거나 밀쳐내자.', blind: '화면 가장자리의 붉은 표시는 뒤쪽 위협이다.', noise: '바닥에 퍼지는 링 안의 좀비는 모두 그 소리를 듣는다.', horde: '해가 지기 전에 문마다 판자를 2장 이상 박아 두자.' };
 
 export class UI {
   constructor(api) { this.api = api; this.panel = null; this.loot = null; this.tab = 'bag'; this.thr = []; this.hudT = 0; const h = $('#hot'); for (let i = 0; i < 5; i++) { const b = el(`<button type="button" class="slot"><i>${i + 1}</i><span></span><b></b></button>`); b.addEventListener('pointerdown', (e) => { e.preventDefault(); api.act('hot' + i); }); h.append(b); } this.slots = [...h.children];
@@ -66,7 +66,7 @@ export class UI {
   text(s, v) { const e = $(s); if (e.textContent !== v) e.textContent = v; }
   moodles(g) {
     const p = g.p, L = [], lv = (v, a, b, c) => (v >= c ? 3 : v >= b ? 2 : v >= a ? 1 : 0), add = (k, n, names) => { if (n) L.push([k, n, names[n - 1]]); };
-    add('blood', p.bleed, ['출혈', '심한 출혈', '대량 출혈']); add('virus', lv(p.infect, 0.1, 40, 75), ['감염', '감염 악화', '패혈증']); add('food', lv(100 - p.food, 60, 80, 95), ['출출함', '배고픔', '굶주림']); add('drop', lv(100 - p.water, 60, 80, 95), ['목마름', '갈증', '탈수']); add('zzz', lv(p.fatigue, 55, 75, 90), ['피곤함', '몹시 피곤', '탈진']); add('lung', lv(100 - p.stam, 70, 88, 97), ['숨참', '헐떡임', '기진맥진']); add('bag', lv(g.weight() / g.cap(), 0.85, 0.95, 1), ['무거움', '과적', '한계']); if (p.sneak) L.push(['hand', 0, '은신']);
+    add('blood', p.bleed, ['출혈', '심한 출혈', '대량 출혈']); { const s = Math.ceil(g.bleedLeft()); if (s && s <= 60) L[0][2] += ` ${s}초`; } add('virus', lv(p.infect, 0.1, 40, 75), ['감염', '감염 악화', '패혈증']); add('food', lv(100 - p.food, 60, 80, 95), ['출출함', '배고픔', '굶주림']); add('drop', lv(100 - p.water, 60, 80, 95), ['목마름', '갈증', '탈수']); add('zzz', lv(p.fatigue, 55, 75, 90), ['피곤함', '몹시 피곤', '탈진']); add('lung', lv(100 - p.stam, 70, 88, 97), ['숨참', '헐떡임', '기진맥진']); add('bag', lv(g.weight() / g.cap(), 0.85, 0.95, 1), ['무거움', '과적', '한계']); if (p.sneak) L.push(['hand', 0, '은신']);
     const k = L.map((v) => v.join()).join('|'); if (k === this.mk) return; this.mk = k; $('#moodles').innerHTML = L.map(([i, n, t]) => `<div class="m${n}">${svg(i)}<span>${t}</span></div>`).join('');
   }
   /** 화면 밖·뒤쪽에서 쫓아오는 좀비 방향 */

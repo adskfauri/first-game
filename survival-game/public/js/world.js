@@ -1,5 +1,5 @@
 // 동네 지도 데이터: 벽(타일 경계), 문, 가구, 상자, 차, 나무. 그리기와 무관한 순수 데이터라 Node 테스트가 직접 검사한다.
-import { rng, clamp } from './util.js';
+import { rng, clamp, lerp } from './util.js';
 import { rollLoot, makeItem } from './items.js';
 
 export const W = 120, H = 120;
@@ -163,7 +163,7 @@ export class World {
     this.doorAt = new Map();
     this.buckets = Array.from({ length: W * H }, () => []);
     this.build();
-    this.fillLoot(seed);
+    this.fillLoot(seed); this.seal();
   }
   e(x, y) { return y * (W + 1) + x; }
   inside(x, y) { return x >= 0 && y >= 0 && x < W && y < H; }
@@ -336,6 +336,8 @@ export class World {
     }
     p.x = clamp(p.x, 0.6, W - 0.6); p.y = clamp(p.y, 0.6, H - 0.6);
   }
+  /** 몸이 걸리지 않고 곧장 갈 수 있는가 (짧은 거리용) */
+  clear(x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.2); for (let i = 1; i <= n; i++) if (this.overlaps(lerp(x0, x1, i / n), lerp(y0, y1, i / n), 0.22)) return false; return true; }
   overlaps(x, y, r) { const p = { x, y }; this.collide(p, r); return Math.hypot(p.x - x, p.y - y) > 0.01; }
 
   // ── 길찾기 ──
@@ -351,6 +353,12 @@ export class World {
     return door.open ? 1.2 : 7 + door.boards * 6;
   }
   /** 목표에서 모든 칸까지의 비용 지도 (좀비 추격용) */
+  /** 차·울타리 사이에 갇혀 길이 닿지 않는 자리. 아무도 나타나지 않게 한다 */
+  seal() {
+    const seen = new Uint8Array(W * H), h = this.buildings[0], q = [(h.y + 2) * W + h.x + 2]; this.sealed = new Set(); seen[q[0]] = 1;
+    for (const k of q) for (const [dx, dy] of N4) { const x = k % W, y = (k / W) | 0, n = k + dy * W + dx; if (this.inside(x + dx, y + dy) && !seen[n] && this.stepCost(x, y, dx, dy)) { seen[n] = 1; q.push(n); } }
+    for (let k = 0; k < W * H; k++) if (!seen[k] && !this.blocked[k]) this.sealed.add(k);
+  }
   flow(tx, ty, limit = 90) {
     const dist = (this._flow ??= new Float32Array(W * H)).fill(1e9);
     const buckets = Array.from({ length: limit + 40 }, () => []);
@@ -373,8 +381,13 @@ export class World {
   }
   /** 비용 지도에서 다음 칸 */
   next(dist, x, y) {
-    x = Math.floor(x); y = Math.floor(y);
+    const px = x, py = y; x = Math.floor(x); y = Math.floor(y);
     let best = dist[y * W + x], out = null;
+    // 가구나 차가 걸친 칸에서는 칸 비용만 보면 물건을 뚫고 가려 한다. 실제로 곧장 닿는 옆 칸으로 먼저 빠져나온다
+    if (this.blocked[y * W + x]) {
+      best = 1e8; for (const [dx, dy] of N8) { const X = x + dx, Y = y + dy; if (!this.inside(X, Y) || this.blocked[Y * W + X] || dist[Y * W + X] >= best || !this.clear(px, py, X + 0.5, Y + 0.5)) continue; best = dist[Y * W + X]; out = [X, Y, dx, dy]; }
+      if (out) return out; best = dist[y * W + x];
+    }
     for (const [dx, dy] of N8) {
       const X = x + dx, Y = y + dy;
       if (!this.inside(X, Y)) continue;

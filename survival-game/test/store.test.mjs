@@ -25,7 +25,7 @@ test('저장: 더 새로운 저장은 열지 않고 구분한다', () => { const
 test('저장: 두 창이 열리면 나중에 시작한 창만 쓴다', () => { const d = disk(), a = open(d); a.write(save(10)); const b = open(d); assert.equal(b.write(save(20)), 'ok'); assert.equal(a.write(save(11)), 'lost'); assert.equal(b.list()[0].s.t, 20); d.removeItem(KEY.own); assert.equal(a.write(save(12)), 'ok'); });
 test('저장: 공간이 모자라면 최신 저장을 살리고, 막혀 있으면 있던 것을 지킨다', () => {
   const n = JSON.stringify(save()).length, d = disk(n * 1.6), v = open(d); d.setItem(KEY.bak, JSON.stringify(save(9))); assert.equal(v.write(save(14)), 'ok'); assert.equal(v.list()[0].s.t, 14);
-  const e = disk(), w = open(e); e.setItem(KEY.bak, JSON.stringify(save(9))); e.cap = n; assert.equal(w.write({ ...save(), pad: 'x'.repeat(n) }), 'full'); e.cap = Infinity; assert.equal(w.list()[0].s.t, 9);
+  const e = disk(), w = open(e); e.setItem(KEY.bak, JSON.stringify(save(9))); e.cap = [...e.m].reduce((q, [k, v]) => q + k.length + v.length, 0); assert.equal(w.write({ ...save(), pad: 'x'.repeat(n) }), 'full'); e.cap = Infinity; assert.equal(w.list()[0].s.t, 9);
   const z = new Vault(() => { throw new Error('막힘'); }); z.claim(); assert.equal(z.state(), 'none'); assert.equal(z.write(save()), 'full');
 });
 test('내보내기 → 가져오기: 같은 상태로 돌아온다', () => { const v = open(disk()), s = save(33); v.write(s); const r = unpack(pack(v), ITEMS); assert.deepEqual(r, s); assert.deepEqual(copy(new Game({ save: copy(r) }).save()), copy(new Game({ save: copy(s) }).save())); });
