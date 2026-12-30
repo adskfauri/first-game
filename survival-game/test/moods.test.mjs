@@ -14,12 +14,12 @@ test('무들 13종이 모두 4단계이고, 단계가 오를수록 벌칙이 줄
   assert.equal(Object.keys(MD.MOOD).length, 13);
   for (const [k, d] of Object.entries(MD.MOOD)) {
     assert.equal(d.n.length, 4, k); assert.equal(d.at.length, 4, k); assert.ok(d.fix, k); assert.deepEqual([...d.at].sort((a, b) => a - b), d.at);
-    for (const [f, a] of Object.entries(d.fx)) { assert.equal(a.length, 4, `${k}.${f}`); const up = ['swing', 'act', 'miss'].includes(f); for (let i = 1; i < 4; i++) assert.ok(up ? a[i] >= a[i - 1] : a[i] <= a[i - 1], `${k}.${f}`); }
+    for (const [f, a] of Object.entries(d.fx)) { assert.equal(a.length, 4, `${k}.${f}`); const up = ['swing', 'act', 'miss', 'use'].includes(f); for (let i = 1; i < 4; i++) assert.ok(up ? a[i] >= a[i - 1] : a[i] <= a[i - 1], `${k}.${f}`); }
     for (let n = 1; n <= 4; n++) assert.ok(!/undefined|NaN/.test(MD.effect(k, n)), MD.effect(k, n)); assert.notEqual(MD.effect(k, 4), '아직은 괜찮다', k);
   }
 });
 test('멀쩡하면 벌칙이 없고, 모두 겹쳐도 움직일 수는 있다', () => {
-  const g = mk(); assert.deepEqual(MD.list(g), []); assert.deepEqual(MD.mods(g), { sp: 1, rest: 1, dmg: 1, swing: 1, act: 1, heal: 1, miss: 0, view: 1 });
+  const g = mk(); assert.deepEqual(MD.list(g), []); assert.deepEqual(MD.mods(g), { sp: 1, rest: 1, use: 1, dmg: 1, swing: 1, act: 1, heal: 1, miss: 0, view: 1 });
   Object.assign(g.p, { food: 0, water: 0, fatigue: 100, stam: 0, panic: 100, stress: 100, bored: 100, sad: 100, wet: 100, cold: 100 }); g.p.wounds = Array.from({ length: 5 }, () => WD.wound('bite', 'arm')); g.p.inv.push({ id: 'plank', n: 40 });
   assert.equal(MD.list(g).length, 13); assert.ok(MD.list(g).every((m) => m.n === 4), JSON.stringify(MD.list(g))); const m = MD.mods(g); assert.ok(m.sp >= 0.45 && m.dmg >= 0.3 && m.miss <= 0.5);
 });

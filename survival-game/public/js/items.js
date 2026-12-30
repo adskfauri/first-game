@@ -45,8 +45,8 @@ export const ITEMS = {
   battery: { name: '건전지', kind: 'tool', w: 0.1, charge: 60, icon: 'battery', c: '#5e6b4a', desc: '손전등을 60% 충전한다.' },
   comic: { name: '만화책', kind: 'fun', w: 0.2, once: 1, time: 5, doing: '만화책 보는 중', done: '잠깐 다른 세상에 다녀왔다', bored: -45, stress: -18, sad: -10, icon: 'book', c: '#7a4b58', desc: '지루함과 스트레스를 덜어 준다. 한 번 보면 다 본다.' },
   towel: { name: '수건', kind: 'fun', w: 0.3, time: 2.2, doing: '몸 닦는 중', done: '물기를 닦아 냈다', wet: -55, icon: 'cloth', c: '#7d9aa3', desc: '젖은 몸을 닦는다. 여러 번 쓴다.' },
-  backpack: { name: '배낭', kind: 'bag', w: 0.8, cap: 10, slots: 8, icon: 'bag', c: '#4f5a48', desc: '한도 +10kg, 칸 +8.' },
-  hikebag: { name: '등산 가방', kind: 'bag', w: 1.4, cap: 20, slots: 16, icon: 'bag', c: '#5a4636', desc: '한도 +20kg, 칸 +16.' },
+  backpack: { name: '배낭', kind: 'bag', w: 0.8, cap: 14, ease: 0.75, slots: 8, icon: 'bag', c: '#4f5a48', desc: '14kg까지 75% 가볍게 든다. 칸 +8.' },
+  hikebag: { name: '등산 가방', kind: 'bag', w: 1.4, cap: 26, ease: 0.8, slots: 16, icon: 'bag', c: '#5a4636', desc: '26kg까지 80% 가볍게 든다. 칸 +16.' },
   // 옷: 입으면 parts 부위의 상처를 막는다 (scratch 긁힘·찢김, bite 물림을 막을 확률)
   scarf: { name: '두꺼운 목도리', kind: 'wear', slot: 'neck', parts: ['head'], w: 0.3, scratch: 0.25, bite: 0.15, warm: 0.1, dur: 100, icon: 'scarf', c: '#7a4a3c', desc: '' },
   helmet: { name: '오토바이 헬멧', kind: 'wear', slot: 'head', parts: ['head'], w: 1.5, scratch: 0.7, bite: 0.6, warm: 0.05, dry: 0.15, dur: 100, icon: 'helmet', c: '#454b52', desc: '' },

@@ -13,7 +13,7 @@ export const START_HOUR = 8;
 export const BLEED_WINDOW = 45;
 const PR = 0.27, ZR = 0.27;       // 플레이어·좀비 반지름
 export const NOISE = { walk: 3.2, sneak: 1.2, run: 9, shove: 4, melee: 5, bash: 7, breakDoor: 15, hammer: 9, search: 2 };
-export const BASE_CAP = 14, BASE_SLOTS = 14;
+export const BASE_CAP = 14, BASE_SLOTS = 14, OVER = 1.75; // 한도의 1.75배까지는 억지로 들 수 있다
 export const BOARD_HP = 200;
 
 const newPlayer = (s) => ({
@@ -63,21 +63,28 @@ export class Game {
   freeSpot2(b) { for (let i = 0; i < 40; i++) { const x = b.x + this.r.int(0, b.w - 1) + 0.5, y = b.y + this.r.int(0, b.h - 1) + 0.5; if (!this.world.blocked[(y | 0) * W + (x | 0)] && !this.world.overlaps(x, y, ZR)) return [x, y]; } return null; }
 
   // ── 인벤토리 ──
-  cap() { return BASE_CAP + LP.perk(this, 'pack') * 2 + (this.p.bag ? ITEMS[this.p.bag].cap : 0); }
+  /** 몸으로 버티는 한도. 가방은 한도를 늘리지 않고, 가방에 든 만큼 가볍게 느끼게 한다 */
+  cap() { return BASE_CAP + LP.perk(this, 'pack') * 2; }
   slots() { return BASE_SLOTS + (this.p.bag ? ITEMS[this.p.bag].slots : 0); }
-  weight() { return this.p.inv.reduce((s, i) => s + ITEMS[i.id].w * i.n, 0) + (this.p.bag ? 0.3 : 0) + WD.wearWeight(this.p); }
+  /** 짐의 실제 무게 */
+  raw() { return this.p.inv.reduce((s, i) => s + ITEMS[i.id].w * i.n, 0); }
+  /** 몸에 느껴지는 무게: 가방 속 짐은 줄어들고(배낭 75%, 등산 가방 80%), 입은 옷은 30%만 친다 */
+  weight() { const b = ITEMS[this.p.bag], w = this.raw(); return w - (b ? Math.min(w, b.cap) * b.ease - 0.3 : 0) + WD.wearWeight(this.p); }
+  /** 느껴지는 무게가 한도의 k배가 될 때까지 더 들 수 있는 실제 무게 */
+  room(k = 1) { const b = ITEMS[this.p.bag], f = this.cap() * k - WD.wearWeight(this.p) - (b ? 0.3 : 0), full = b ? b.cap * (1 - b.ease) : 0; return (b && f < full ? f / (1 - b.ease) : f + (b ? b.cap * b.ease : 0)) - this.raw(); }
   count(id) { return this.p.inv.reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
-  /** 넣을 수 있는 만큼 넣고 넣은 수를 돌려준다 */
-  give(it, quiet) {
-    const p = this.p, d = ITEMS[it.id], room = Math.floor((this.cap() - this.weight()) / d.w + 1e-6); let n = Math.min(it.n, Math.max(0, room));
-    if (d.kind === 'bag' && (!p.bag || ITEMS[p.bag].cap < d.cap)) { p.bag = it.id; this.toast(`${d.name} 착용 — 한도 ${this.cap()}kg`); this.sfx('cloth'); return 1; }
+  /** 넣을 수 있는 만큼 넣고 넣은 수를 돌려준다. lim은 한도의 몇 배까지 들지 */
+  give(it, quiet, lim = OVER) {
+    const p = this.p, d = ITEMS[it.id], room = Math.floor(this.room(lim) / d.w + 1e-6), was = MD.level(this, 'heavy'); let n = Math.min(it.n, Math.max(0, room));
+    if (d.kind === 'bag' && (!p.bag || ITEMS[p.bag].cap < d.cap)) { p.bag = it.id; this.toast(`${d.name} 착용 — ${d.cap}kg까지 ${Math.round(d.ease * 100)}% 가볍게 든다`); this.sfx('cloth'); return 1; }
     if (d.kind === 'wear' && !p.wear[d.slot]) { p.wear[d.slot] = { ...it, n: 1 }; this.toast(`${d.name} 착용`); this.sfx('cloth'); return 1; }
     const have = stackable(it.id) && p.inv.find((i) => i.id === it.id);
     if (!have && p.inv.length >= this.slots()) n = 0;
-    if (n <= 0) { if (!quiet) this.toast('가방이 가득 찼다', 1); return 0; }
+    if (n <= 0) { if (!quiet) this.toast(room > 0 ? '가방에 빈 칸이 없다' : '더는 들 수 없다', 1); return 0; }
     if (have) have.n += n; else { p.inv.push({ ...it, n }); }
     if (['melee', 'gun', 'food', 'med'].includes(d.kind) && !p.hot.includes(it.id)) { const i = p.hot.indexOf(null); if (i >= 0) p.hot[i] = it.id; }
     if (!p.weapon && (d.kind === 'melee' || d.kind === 'gun')) { p.weapon = p.inv.at(-1); this.toast(`${d.name} 장착`); }
+    { const v = MD.level(this, 'heavy'); if (v > was) this.toast(`${MD.MOOD.heavy.n[v - 1]} — 짐 때문에 ${v > 2 ? '달릴 수 없다' : '느려진다'}`, 1); }
     return n;
   }
   take(id, n = 1) {
@@ -210,7 +217,7 @@ export class Game {
     if (p.grab) return this.shove();
     if (d.kind === 'gun') return this.shoot(d);
     if (p.stam < 5) { if (!p.winded) this.toast('숨이 차서 휘두를 힘이 없다', 1); p.winded = true; return; }
-    p.stam -= d.stam * (1 - 0.07 * LP.perk(this, 'lung')); p.swing = { t: 0, T: d.time * MD.mods(this).swing, hit: false, d, gone: false }; p.act = null;
+    p.stam -= d.stam * (1 - 0.07 * LP.perk(this, 'lung')) * MD.mods(this).use; p.swing = { t: 0, T: d.time * MD.mods(this).swing, hit: false, d, gone: false }; p.act = null;
   }
   melee(d) {
     const p = this.p, list = [];
@@ -255,7 +262,7 @@ export class Game {
   reload() { const p = this.p, w = p.weapon, d = this.weaponDef(); if (d.kind !== 'gun' || p.reload > 0 || w.mag >= d.mag) return; if (!this.count(d.ammo)) return this.toast(`${ITEMS[d.ammo].name} 없음`, 1); p.reload = d.reload; this.sfx('reload'); }
   shove() {
     const p = this.p; if (p.dead || p.shoveCd > 0 || this.sleep) return; if (p.act) this.cancelAct();
-    if (p.grab) { p.struggle += 0.5; p.stam = Math.max(0, p.stam - 3); this.emit('shake', 0.25); if (p.struggle < 1) { this.sfx('swing'); p.shoveCd = 0.12; return; } } else { if (p.stam < 6) return this.toast('기력이 없다', 1); p.stam -= 9; }
+    if (p.grab) { p.struggle += 0.5; p.stam = Math.max(0, p.stam - 3); this.emit('shake', 0.25); if (p.struggle < 1) { this.sfx('swing'); p.shoveCd = 0.12; return; } } else { if (p.stam < 6) return this.toast('기력이 없다', 1); p.stam -= 9 * MD.mods(this).use; }
     p.shoveT = 0.4; p.shoveCd = 0.65; p.swing = null; const free = p.grab; p.grab = null; p.struggle = 0; let n = 0;
     // 가장 가까운 좀비 쪽으로 돌아서며 민다
     const near = free ?? this.zombies.filter((z) => !(z.down > 0) && Math.hypot(z.x - p.x, z.y - p.y) < 1.35 && this.world.los(p.x, p.y, z.x, z.y)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0], to = near ? Math.atan2(near.y - p.y, near.x - p.x) : p.a; p.shoveA = near ? to : null;
@@ -324,7 +331,7 @@ export class Game {
     WD.tick(this, h); MD.tick(this, dt, h); const p = this.p, M = MD.mods(this), hot = WD.symptoms(this).fever, s = (this.sleep ? 0.55 : 1) * (hot ? 1.25 : 1); p.food = Math.max(0, p.food - 2.5 * h * s); p.water = Math.max(0, p.water - 3.5 * h * s);
     if (this.sleep) p.fatigue = Math.max(0, p.fatigue - this.sleep.rate * [1, 1, 1, 0.8, 0.6][MD.level(this, 'stress')] * h); else p.fatigue = Math.min(100, p.fatigue + 5 * h);
     let d = 0, why = null; if (p.food <= 0) { d += 5 * h; why = 'starve'; } if (p.water <= 0) { d += 8 * h; why = 'thirst'; } if (p.bleed) { d += Math.min(p.bleed * 0.24, p.bleedT > 0 ? p.hp / p.bleedT : 9) * dt; why = 'bleed'; if (this.r() < dt * p.bleed * 0.8) this.blood(p.x, p.y, 0.16); }
-    if (p.infect >= 100) { d += 14 * h; why = 'infect'; } { const c = MD.freeze(this); if (c) { d += c * h; why ??= 'cold'; } }
+    if (p.infect >= 100) { d += 14 * h; why = 'infect'; } { const c = MD.freeze(this); if (c) { d += c * h; why ??= 'cold'; } } if (p.hp > 25 && p.speed > 0.3 && MD.level(this, 'heavy') === 4) p.hp -= 10 * h; // 짐에 짓눌린 몸이 상한다
     if (this.god) d = 0; if (d) { p.hp -= d; if (p.hp <= 0) return this.die(why); } else if (p.food > 35 && p.water > 35 && p.infect < 50 && hot < 2) p.hp = Math.min(100, p.hp + (this.sleep ? 4 : 1.6) * (1 + 0.1 * LP.perk(this, 'heal')) * M.heal * h);
     if (p.virus && !this.god) { p.hp = Math.min(p.hp, WD.hpCap(this)); if (p.hp <= 0) return this.die('virus'); }
     if (p.flash) { p.batt = Math.max(0, p.batt - 9 * h); if (!p.batt) { p.flash = false; this.toast('손전등 배터리가 나갔다', 1); this.sfx('click'); } }
@@ -336,7 +343,7 @@ export class Game {
   tunnel() { return smooth(55, 100, this.p.fatigue) * 0.85; }
   updatePlayer(dt, inp) {
     const p = this.p, w = this.world; p.sneak = inp.sneak; p.crouchA += clamp((inp.sneak ? 1 : 0) - p.crouchA, -dt * 6, dt * 6);
-    const m = Math.min(1, Math.hypot(inp.mx, inp.my)); if (p.stam <= 1) p.winded = true; if (p.stam > 28) p.winded = false; const mdir = Math.atan2(inp.my, inp.mx), stance = !!inp.aim, off = m > 0.15 ? Math.abs(angDiff(mdir, p.a)) : 0, run = inp.run && m > 0.5 && !p.winded && !inp.sneak && !p.act && !stance && !p.swing;
+    const m = Math.min(1, Math.hypot(inp.mx, inp.my)); if (p.stam <= 1) p.winded = true; if (p.stam > 28) p.winded = false; const mdir = Math.atan2(inp.my, inp.mx), stance = !!inp.aim, off = m > 0.15 ? Math.abs(angDiff(mdir, p.a)) : 0, run = inp.run && m > 0.5 && !p.winded && !inp.sneak && !p.act && !stance && !p.swing && MD.level(this, 'heavy') < 3;
     let sp = inp.sneak ? 1.2 : run ? 4.3 : 2.15; const M = MD.mods(this); sp *= M.sp; if (p.reload > 0) sp *= 0.6; if (p.swing) sp *= p.swing.t < p.swing.T * 0.6 ? 0.22 : 0.5;
     // 겨눈 채로는 천천히, 옆걸음과 뒷걸음은 더 느리다. 평소에는 몸이 돌아선 뒤에야 속도가 붙는다
     sp *= stance ? 0.74 * (1 - 0.36 * smooth(0.7, 2.4, off)) : 1 - 0.78 * smooth(0.6, 2.2, off); if (p.grab) sp = 0; if (p.act) sp *= p.act.move ? 0.55 : 1; if (p.food <= 0 || p.water <= 0) sp *= 0.9;
@@ -351,7 +358,7 @@ export class Game {
     { const l = 1 - Math.exp(-dt * 11), e = inp.look ? angDiff(Math.atan2(inp.look.y - p.y, inp.look.x - p.x), p.a) : 0; p.twist += ((stance && !p.swing ? clamp(dif, -0.8, 0.8) : 0) - p.twist) * l; p.look += ((stance || p.swing || Math.abs(e) > 2 || run ? 0 : clamp(e, -0.9, 0.9)) - p.look) * l * 0.5; p.stance += clamp((stance && this.weaponDef().kind !== 'gun' || p.swing ? 1 : 0) - p.stance, -dt * 4.5, dt * 6); const tn = p.speed < 0.5 && Math.abs(p.av) > 1; p.turnK += ((tn ? 1 : 0) - p.turnK) * l; p.turn += Math.abs(p.av) * dt * 2.2; }
     // 발소리: 보폭마다 소음
     const ph = p.phase; p.gait += ((run ? 2.35 : inp.sneak ? 4.2 : lerp(6.5, 3.9, clamp((sp - 0.4) / 1.6, 0, 1))) - p.gait) * Math.min(1, dt * 4); p.phase += p.speed * dt * p.gait; if (Math.floor(ph / Math.PI) !== Math.floor(p.phase / Math.PI) && p.speed > 0.4) { const kind = p.speed > 3 ? 'run' : inp.sneak || p.speed < 1.4 ? 'sneak' : 'walk'; if (kind === 'run' && this.inB < 0) this.dust(p); this.sfx(this.inB >= 0 ? 'stepin' : w.isRoad(p.x, p.y) ? 'stepout' : 'stepgrass', p.x, p.y, { run: 1, walk: 0.5, sneak: 0.18 }[kind]); this.noise(p.x, p.y, NOISE[kind] * (1 - 0.07 * LP.perk(this, 'foot')), kind === 'run' ? 0.4 : 0.16); }
-    const rest = M.rest; if (run && p.speed > 2.5) p.stam = Math.max(0, p.stam - dt * 9 * (1 - 0.07 * LP.perk(this, 'lung'))); else if (!p.swing) p.stam = Math.min(100, p.stam + dt * (m > 0.2 ? 7 : 14) * rest);
+    const rest = M.rest; if (run && p.speed > 2.5) p.stam = Math.max(0, p.stam - dt * 9 * (1 - 0.07 * LP.perk(this, 'lung')) * M.use); else if (!p.swing) p.stam = Math.min(100, p.stam + dt * (m > 0.2 ? 7 : 14) * rest);
     if (p.swing) { p.swing.t += dt; if (!p.swing.gone && p.swing.t > p.swing.T * 0.33) { p.swing.gone = true; this.sfx('swing', p.x, p.y, p.swing.d.two ? 1 : 0.7); } if (!p.swing.hit && p.swing.t > p.swing.T * HIT) { p.swing.hit = true; this.melee(p.swing.d); } if (p.swing && p.swing.t >= p.swing.T) p.swing = null; }
     if (p.reload > 0 && (p.reload -= dt) <= 0) { const d = this.weaponDef(); p.reload = 0; if (d.kind === 'gun') { const n = Math.min(d.mag - p.weapon.mag, this.count(d.ammo)); this.take(d.ammo, n); p.weapon.mag += n; this.emit('inv'); } }
     if (p.act) { const a = p.act; a.t += dt; a.tick?.(a); if (a.t >= a.T) { p.act = null; a.done(); this.emit('act'); } }

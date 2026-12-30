@@ -5,7 +5,7 @@ import { ITEMS } from './items.js';
 import * as WD from './wounds.js';
 
 /** 벌칙 종류: [이름, 곱하는 값인가]. miss는 더하는 값(빗맞을 확률, 총은 흔들림) */
-const FX = { sp: '이동', rest: '기력 회복', dmg: '근접 피해', swing: '휘두르는 시간', act: '손 쓰는 시간', heal: '체력 회복', miss: '빗맞음', view: '시야' };
+const FX = { sp: '이동', rest: '기력 회복', use: '기력 소모', dmg: '근접 피해', swing: '휘두르는 시간', act: '손 쓰는 시간', heal: '체력 회복', miss: '빗맞음', view: '시야' };
 /** at: 단계가 시작되는 값, n: 단계 이름, fx: 단계별 배율, sub: 표로 못 쓰는 영향, fix: 푸는 법 */
 export const MOOD = {
   bleed: { ic: 'blood', n: ['출혈', '심한 출혈', '대량 출혈', '치명적 출혈'], at: [1, 2, 3, 4], fx: { rest: [1, 0.9, 0.8, 0.65] }, sub: ['체력이 계속 준다', 0, 0, 0], fix: '붕대나 천 조각을 감는다' },
@@ -13,7 +13,7 @@ export const MOOD = {
   water: { ic: 'drop', n: ['목마름', '갈증', '심한 갈증', '탈수'], at: [45, 62, 82, 95], fx: { rest: [1, 0.85, 0.65, 0.45], act: [1, 1.05, 1.15, 1.3], heal: [1, 0.5, 0, 0] }, sub: [0, 0, 0, '바닥나면 체력이 빨리 준다'], fix: '물을 마신다' },
   tired: { ic: 'zzz', n: ['졸림', '피곤함', '몹시 피곤함', '탈진'], at: [50, 65, 80, 92], fx: { rest: [0.9, 0.75, 0.58, 0.42], dmg: [1, 0.95, 0.85, 0.7], miss: [0, 0.03, 0.08, 0.15] }, sub: [0, '시야가 좁아진다', '시야가 좁아진다', '시야가 아주 좁아진다'], fix: '침대나 소파에서 잔다. 에너지 음료로 잠깐 버틴다' },
   lung: { ic: 'lung', n: ['숨참', '헐떡임', '지침', '기진맥진'], at: [45, 70, 85, 95], fx: { dmg: [1, 0.85, 0.7, 0.5], swing: [1, 1.1, 1.25, 1.45], miss: [0, 0.1, 0.25, 0.35] }, sub: [0, 0, 0, '달릴 수 없다'], fix: '멈춰 서서 숨을 고른다' },
-  heavy: { ic: 'bag', n: ['무거움', '버거움', '과적', '한계'], at: [0.75, 0.85, 0.93, 1], fx: { sp: [1, 0.9, 0.84, 0.78], rest: [1, 1, 0.9, 0.8] }, fix: '짐을 버리거나 집 상자에 넣는다. 배낭을 멘다' },
+  heavy: { ic: 'bag', n: ['무거움', '버거움', '과적', '짓눌림'], at: [1.001, 1.25, 1.45, 1.6], fx: { sp: [0.92, 0.8, 0.65, 0.48], rest: [0.95, 0.8, 0.6, 0.4], use: [1.15, 1.35, 1.6, 2] }, sub: [0, 0, '달릴 수 없다', '달릴 수 없고, 움직이면 체력이 준다'], fix: '짐을 버리거나 집 상자에 넣는다. 배낭을 메면 덜 무겁다' },
   pain: { ic: 'pain', n: ['가벼운 통증', '통증', '심한 통증', '극심한 통증'], at: [10, 28, 52, 78], fx: { sp: [1, 0.95, 0.88, 0.8], dmg: [1, 0.9, 0.75, 0.6], act: [1, 1.05, 1.15, 1.3] }, fix: '상처를 치료하고 진통제를 먹는다' },
   panic: { ic: 'panic', n: ['불안', '긴장', '공포', '극심한 공포'], at: [15, 38, 62, 85], fx: { miss: [0, 0.05, 0.12, 0.2], view: [1, 1, 0.94, 0.86] }, sub: [0, 0, '스트레스가 쌓인다', '스트레스가 빨리 쌓인다'], fix: '놈들에게서 멀어진다. 진통제가 조금 가라앉힌다' },
   stress: { ic: 'stress', n: ['초조함', '스트레스', '심한 스트레스', '한계에 달함'], at: [25, 48, 70, 88], fx: { act: [1, 1.08, 1.18, 1.3], miss: [0, 0.03, 0.07, 0.12] }, sub: [0, 0, '잠이 덜 풀린다', '잠이 잘 안 온다'], fix: '안전한 집에서 쉬고, 자고, 만화책을 본다' },
@@ -22,7 +22,7 @@ export const MOOD = {
   wet: { ic: 'wet', n: ['축축함', '젖음', '흠뻑 젖음', '물에 빠진 꼴'], at: [15, 40, 65, 88], fx: { rest: [1, 0.96, 0.92, 0.86] }, sub: ['추위를 더 탄다', '추위를 더 탄다', '추위를 훨씬 더 탄다', '추위를 훨씬 더 탄다'], fix: '지붕 아래로 들어가 수건으로 닦는다. 불가가 가장 빠르다' },
   cold: { ic: 'cold', n: ['쌀쌀함', '추위', '심한 추위', '저체온증'], at: [32, 52, 72, 90], fx: { sp: [1, 0.96, 0.9, 0.8], rest: [1, 0.9, 0.75, 0.55], act: [1, 1.08, 1.2, 1.4] }, sub: [0, 0, 0, '체력이 준다'], fix: '실내로 들어가고, 옷을 입고, 몸을 말린다' },
 };
-const KEYS = Object.keys(MOOD), LOW = { sp: 0.45, rest: 0.2, dmg: 0.3, swing: 1, act: 1, heal: 0, view: 0.7 };
+const KEYS = Object.keys(MOOD), LOW = { sp: 0.45, rest: 0.2, use: 1, dmg: 0.3, swing: 1, act: 1, heal: 0, view: 0.7 };
 export const fresh = () => ({ panic: 0, stress: 0, bored: 0, sad: 0, wet: 0, cold: 0, numb: 0 });
 
 /** 상처에서 오는 통증 0~100. 진통제가 듣는 동안은 덜 아프다 */
@@ -38,7 +38,7 @@ export function value(g, k) {
 export function level(g, k) { const v = value(g, k), at = MOOD[k].at; let n = 0; while (n < 4 && v >= at[n]) n++; return n; }
 /** 지금 벌칙을 모두 합친 값. 겹쳐도 바닥이 있어 아예 못 움직이는 일은 없다 */
 export function mods(g) {
-  const m = { sp: 1, rest: 1, dmg: 1, swing: 1, act: 1, heal: 1, miss: 0, view: 1 };
+  const m = { sp: 1, rest: 1, use: 1, dmg: 1, swing: 1, act: 1, heal: 1, miss: 0, view: 1 };
   for (const k of KEYS) { const n = level(g, k); if (n) for (const f in MOOD[k].fx) { const v = MOOD[k].fx[f][n - 1]; if (f === 'miss') m.miss += v; else m[f] *= v; } }
   for (const f in LOW) m[f] = Math.max(LOW[f], m[f]); m.miss = Math.min(0.5, m.miss); return m;
 }
