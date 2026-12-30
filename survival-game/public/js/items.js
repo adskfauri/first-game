@@ -23,14 +23,14 @@ export const ITEMS = {
   antibiotic: { name: '항생제', kind: 'med', w: 0.1, infect: -100, icon: 'pill', c: '#b8823c', desc: '감염을 치료하는 유일한 약.' },
   medkit: { name: '구급상자', kind: 'med', w: 0.9, bleed: 3, heal: 55, infect: -30, icon: 'medkit', c: '#8f2f2b', desc: '큰 부상을 한 번에 치료한다.' },
 
-  knife: { name: '식칼', kind: 'melee', w: 0.3, dmg: 26, reach: 1.25, time: 0.42, stam: 6, kb: 1.6, dur: 38, arc: 0.7, icon: 'knife', c: '#a9b0b3', desc: '빠르고 조용하다. 사거리가 짧다.' },
-  hammer: { name: '망치', kind: 'melee', w: 0.9, dmg: 32, reach: 1.3, time: 0.55, stam: 9, kb: 3, dur: 90, arc: 0.7, icon: 'hammer', c: '#7f868a', desc: '바리케이드를 빨리 친다.' },
-  baton: { name: '경찰봉', kind: 'melee', w: 0.6, dmg: 28, reach: 1.45, time: 0.45, stam: 7, kb: 3.4, dur: 130, arc: 0.85, icon: 'baton', c: '#3c4248', desc: '가볍고 튼튼하다.' },
-  bat: { name: '야구방망이', kind: 'melee', w: 1.1, dmg: 38, reach: 1.65, time: 0.62, stam: 11, kb: 5, dur: 75, arc: 1.05, hits: 2, two: 1, icon: 'bat', c: '#8a673f', desc: '여럿을 밀어낸다.' },
-  nailbat: { name: '못 박은 방망이', kind: 'melee', w: 1.2, dmg: 54, reach: 1.65, time: 0.64, stam: 12, kb: 4.6, dur: 70, arc: 1.05, hits: 2, two: 1, icon: 'bat', c: '#6e4a33', desc: '못이 살을 찢는다.' },
-  crowbar: { name: '쇠지렛대', kind: 'melee', w: 1.5, dmg: 42, reach: 1.5, time: 0.62, stam: 11, kb: 4, dur: 200, arc: 0.9, two: 1, icon: 'crowbar', c: '#7a3a30', desc: '잘 부러지지 않는다.' },
-  axe: { name: '손도끼', kind: 'melee', w: 1.4, dmg: 66, reach: 1.5, time: 0.72, stam: 14, kb: 4, dur: 85, arc: 0.85, two: 1, icon: 'axe', c: '#8d9498', desc: '무겁지만 한 방이 크다.' },
-  spear: { name: '급조한 창', kind: 'melee', w: 1.0, dmg: 40, reach: 2.2, time: 0.58, stam: 9, kb: 3.6, dur: 40, arc: 0.4, two: 1, icon: 'spear', c: '#8b7a5c', desc: '거리를 두고 찌른다.' },
+  knife: { name: '식칼', kind: 'melee', w: 0.3, dmg: 36, reach: 1.15, time: 0.68, stam: 7, kb: 1.4, style: 'stab', dur: 38, arc: 0.7, icon: 'knife', c: '#a9b0b3', desc: '빠르고 조용하다. 사거리가 짧다.' },
+  hammer: { name: '망치', kind: 'melee', w: 0.9, dmg: 46, reach: 1.25, time: 0.88, stam: 11, kb: 3.4, style: 'over', dur: 90, arc: 0.7, icon: 'hammer', c: '#7f868a', desc: '바리케이드를 빨리 친다.' },
+  baton: { name: '경찰봉', kind: 'melee', w: 0.6, dmg: 40, reach: 1.4, time: 0.76, stam: 9, kb: 3.8, dur: 130, arc: 0.85, icon: 'baton', c: '#3c4248', desc: '가볍고 튼튼하다.' },
+  bat: { name: '야구방망이', kind: 'melee', w: 1.1, dmg: 54, reach: 1.6, time: 1.02, stam: 13, kb: 5.6, dur: 75, arc: 1.05, hits: 2, two: 1, icon: 'bat', c: '#8a673f', desc: '여럿을 밀어낸다.' },
+  nailbat: { name: '못 박은 방망이', kind: 'melee', w: 1.2, dmg: 76, reach: 1.6, time: 1.05, stam: 14, kb: 5.2, dur: 70, arc: 1.05, hits: 2, two: 1, icon: 'bat', c: '#6e4a33', desc: '못이 살을 찢는다.' },
+  crowbar: { name: '쇠지렛대', kind: 'melee', w: 1.5, dmg: 60, reach: 1.45, time: 1.02, stam: 13, kb: 4.8, dur: 200, arc: 0.9, two: 1, icon: 'crowbar', c: '#7a3a30', desc: '잘 부러지지 않는다.' },
+  axe: { name: '손도끼', kind: 'melee', w: 1.4, dmg: 92, reach: 1.45, time: 1.18, stam: 16, kb: 4.6, style: 'over', dur: 85, arc: 0.85, two: 1, icon: 'axe', c: '#8d9498', desc: '무겁지만 한 방이 크다.' },
+  spear: { name: '급조한 창', kind: 'melee', w: 1.0, dmg: 54, reach: 2.1, time: 0.92, stam: 11, kb: 3.6, style: 'stab', dur: 40, arc: 0.4, two: 1, icon: 'spear', c: '#8b7a5c', desc: '거리를 두고 찌른다.' },
   pistol: { name: '권총', kind: 'gun', w: 0.9, dmg: 62, mag: 8, ammo: 'ammo9', time: 0.28, reload: 1.5, spread: 0.045, noise: 32, range: 20, pellets: 1, kb: 3, icon: 'pistol', c: '#4a5055', desc: '총소리는 온 동네에 들린다.' },
   shotgun: { name: '산탄총', kind: 'gun', w: 3.2, dmg: 34, mag: 5, ammo: 'shell', time: 0.85, reload: 2.4, spread: 0.17, noise: 44, range: 13, pellets: 7, kb: 7, two: 1, icon: 'shotgun', c: '#5b4634', desc: '문 앞에 몰린 무리에 쓴다.' },
   ammo9: { name: '9mm 탄약', kind: 'ammo', w: 0.015, icon: 'ammo', c: '#a08643', desc: '권총용.' },
@@ -45,7 +45,7 @@ export const ITEMS = {
   backpack: { name: '배낭', kind: 'bag', w: 0.8, cap: 10, slots: 8, icon: 'bag', c: '#4f5a48', desc: '한도 +10kg, 칸 +8.' },
   hikebag: { name: '등산 가방', kind: 'bag', w: 1.4, cap: 20, slots: 16, icon: 'bag', c: '#5a4636', desc: '한도 +20kg, 칸 +16.' },
 };
-export const FIST = { name: '맨손', kind: 'melee', dmg: 11, reach: 1.1, time: 0.45, stam: 6, kb: 3.6, arc: 0.8 };
+export const FIST = { name: '맨손', kind: 'melee', dmg: 18, reach: 1.05, time: 0.62, stam: 5, kb: 3.4, arc: 0.7, style: 'fist' };
 
 export const RECIPES = [
   { id: 'bandage', out: 'bandage', n: 1, need: { cloth: 2 }, time: 1.2 },

@@ -1,7 +1,7 @@
 // 키보드·마우스·터치 입력을 한 상태로 모은다.
 export class Input {
   constructor(root, canvas, act) {
-    this.keys = new Set(); this.mouse = { x: 0, y: 0, down: false, on: false }; this.touch = matchMedia('(pointer: coarse)').matches; this.joy = { id: null, x: 0, y: 0, m: 0 }; this.run = false; this.sneak = false; this.atk = false; this.atkT = 0; this.act = act; this.enabled = false;
+    this.keys = new Set(); this.mouse = { x: 0, y: 0, down: false, right: false, on: false }; this.hold = 0; this.mark = null; this.touch = matchMedia('(pointer: coarse)').matches; this.joy = { id: null, x: 0, y: 0, m: 0 }; this.run = false; this.sneak = false; this.atk = false; this.atkT = 0; this.act = act; this.enabled = false;
     this.setTouch(this.touch);
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input')) return; if (e.code === 'Tab' || (e.code === 'Space' && this.enabled)) e.preventDefault(); if (e.repeat) return; this.setTouch(false); this.keys.add(e.code); act('any');
@@ -9,8 +9,8 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.reset());
     canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.on = true; } });
-    canvas.addEventListener('pointerdown', (e) => { act('any'); if (e.pointerType !== 'mouse') return; this.setTouch(false); this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.on = true; if (e.button === 0) this.mouse.down = true; if (e.button === 2) act('shove'); });
-    addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.mouse.down = false; }); canvas.addEventListener('contextmenu', (e) => e.preventDefault()); canvas.addEventListener('wheel', (e) => act('zoom', e.deltaY), { passive: true });
+    canvas.addEventListener('pointerdown', (e) => { act('any'); if (e.pointerType !== 'mouse') return; this.setTouch(false); this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.on = true; if (e.button === 0) { this.mouse.down = true; this.atkT = 0.1; } if (e.button === 2) this.mouse.right = true; });
+    addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') return; if (!(e.buttons & 1)) this.mouse.down = false; if (!(e.buttons & 2)) this.mouse.right = false; }); addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.down = false; if (e.button === 2) this.mouse.right = false; }); canvas.addEventListener('contextmenu', (e) => e.preventDefault()); canvas.addEventListener('wheel', (e) => act('zoom', e.deltaY), { passive: true });
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.setTouch(true); act('any'); }, { capture: true }); addEventListener('touchend', () => act('any'), { capture: true, passive: true });
     // 조이스틱: 왼쪽 영역 어디든 누른 곳이 중심
     const zone = root.querySelector('#joy'), base = zone.querySelector('.base'), knob = zone.querySelector('.knob'); let R = 52, half = 62;
@@ -28,14 +28,15 @@ export class Input {
   }
   setTouch(v) { this.touch = v; document.body.classList.toggle('touch', v); }
   setSneak(v) { this.sneak = v; document.querySelector('[data-act=sneak]').classList.toggle('lit', v); if (v) { this.run = false; document.querySelector('[data-act=run]').classList.remove('lit'); } }
-  reset() { this.keys.clear(); this.mouse.down = false; this.atk = false; this.atkT = 0; this.joyEnd?.(); for (const b of document.querySelectorAll('#btns .down')) b.classList.remove('down'); }
+  reset() { this.keys.clear(); this.mouse.down = this.mouse.right = false; this.hold = 0; this.mark = null; this.atk = false; this.atkT = 0; this.joyEnd?.(); for (const b of document.querySelectorAll('#btns .down')) b.classList.remove('down'); }
   /** 게임이 읽을 입력. 이동은 화면 기준을 월드 축(대각)으로 돌린다 */
   read(game, renderer, dt) {
     const k = this.keys; let sx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), sy = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0); const l = Math.hypot(sx, sy); if (l > 1) { sx /= l; sy /= l; }
     if (this.joy.id !== null && this.joy.m > 0.14) { sx = this.joy.x; sy = this.joy.y; }
-    const mx = (-sx + sy) * 0.7071, my = (sx + sy) * 0.7071, p = game.p, attack = this.atk || this.atkT > 0 || this.mouse.down; this.atkT -= dt; let aim = null;
-    if (!this.touch && this.mouse.on) aim = renderer.pick(this.mouse.x, this.mouse.y, 1.1);
-    else if (this.touch) { const gun = game.weaponDef().kind === 'gun', R = gun ? (attack ? 14 : 0) : attack ? 3.2 : 1.8; let best = null, bs = 1e9; for (const z of game.zombies) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < R && d < bs && game.canSee(z.x, z.y)) { bs = d; best = z; } } if (best) aim = { x: best.x, y: best.y }; }
-    return { mx, my, run: this.touch ? this.run : k.has('ShiftLeft') || k.has('ShiftRight'), sneak: this.sneak, aim, attack };
+    const mx = (-sx + sy) * 0.7071, my = (sx + sy) * 0.7071, p = game.p, attack = this.atk || this.atkT > 0 || this.mouse.down; this.atkT -= dt; this.hold = attack ? 0.6 : this.hold - dt; let aim = null, look = null;
+    // 몸은 가는 쪽을 본다. 마우스는 고개만 끌고, 오른쪽 버튼을 누르거나 공격할 때만 그쪽으로 겨눈다
+    if (!this.touch && this.mouse.on) { look = renderer.pick(this.mouse.x, this.mouse.y, 1.1); if (this.mouse.right || this.hold > 0) aim = look; }
+    else if (this.touch && this.hold > 0) { const R = game.weaponDef().kind === 'gun' ? 14 : 3.2; let best = null, bs = 1e9; for (const z of game.zombies) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < R && d < bs && game.canSee(z.x, z.y)) { bs = d; best = z; } } if (best) aim = { x: best.x, y: best.y }; }
+    return { mx, my, run: this.touch ? this.run : k.has('ShiftLeft') || k.has('ShiftRight'), sneak: this.sneak, aim, look, attack };
   }
 }

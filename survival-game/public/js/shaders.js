@@ -2,10 +2,10 @@
 const HEAD = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2DShadow;\n';
 
 export const VS_WORLD = HEAD + `
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aMat;
-uniform mat4 uVP, uModel;
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aMat; layout(location=4) in vec3 aAt; layout(location=5) in vec4 aAx;
+uniform mat4 uVP, uModel; uniform int uSpot; // uSpot: 핏자국·그늘을 자리(aAt)와 두 축(aAx)으로 찍는다
 out vec3 vW, vN, vC, vL; flat out int vMat; out float vIn;
-void main(){ vec4 w=uModel*vec4(aPos,1.); vW=w.xyz; vL=aPos; vN=mat3(uModel)*aNrm; vC=aCol; vMat=int(aMat.x+.5); vIn=aMat.y/255.; gl_Position=uVP*w; }`;
+void main(){ vec4 w=uSpot==1?vec4(aAt+vec3(aAx.xy*aPos.x+aAx.zw*aPos.y,0.),1.):uModel*vec4(aPos,1.); vW=w.xyz; vL=aPos; vN=mat3(uModel)*aNrm; vC=aCol; vMat=int(aMat.x+.5); vIn=aMat.y/255.; gl_Position=uVP*w; }`;
 
 export const VS_SKIN = HEAD + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in float aReg; layout(location=3) in vec4 aBone; layout(location=4) in vec4 aWgt;
@@ -128,7 +128,7 @@ void main(){
 
   // 조명
   float ndl=max(dot(N,uSunDir),0.), exq=mix(5.,150.,gloss*gloss);
-  float sh=shadow(uSunMap,uSunVP*vec4(W+N0*.035,1.),.0009,.0007);
+  float sh=ndl>0.||uKind==3?shadow(uSunMap,uSunVP*vec4(W+N0*.035,1.),.0009,.0007):0.; // 해를 등진 면은 찾아볼 필요가 없다
   float inn=vIn; float win=uKind==3||uKind==4||uKind==5?gm.g:gm.g; vec3 sky=uAmb*mix(vec3(.5,.47,.42),vec3(1.12),N.z*.5+.5), ind=uAmbIn*(.68+1.75*win)*(.72+.28*N.z);
   vec3 L=mix(sky,ind,inn)*ao+uSunCol*ndl*sh*mix(1.,ao,.35); vec3 S=uSunCol*sh*pow(max(dot(N,normalize(uSunDir+V)),0.),exq)*spec*(1.+gloss*3.)*(ndl>0.?1.:0.);
   if(uFlashI>0.){ vec3 l=uFlashPos-W; float dd=length(l); l/=dd; float c=dot(-l,uFlashDir);
@@ -141,7 +141,7 @@ void main(){
   vec3 col=alb*L+S+emit;
   float fr=pow(1.-max(dot(N,V),0.),4.); if(spec>.1) col+=mix(uAmb,uAmbIn*.4,inn)*(spec*.35+fr*gloss)*.9;
   if(uKind==3){ float rim=pow(1.-max(dot(N,V),0.),2.6); col+=rim*(uAmb*.55+uAmbIn*.28+uSunCol*sh*.22+pt*.16+vec3(.022,.032,.048))*(.25+.75*max(N.z,0.))*mix(.5,1.,min(1.,dot(alb,vec3(2.)))); } // 어두워도 윤곽은 읽히게
-  col+=uHit*vec3(.55,.1,.06);
+  col+=uHit*vec3(.16,.03,.02);
   // 플레이어 시야 밖은 어둡고 색이 빠진다. 경계는 거리에 따라 부드럽게
   vec2 q=W.xy-uPlayer.xy; float dist=length(q), ga=atan(q.y,q.x)/6.2831853+.5, un=0.;
   if(dist>.5) for(int i=-VT;i<=VT;i++){ float vr=texture(uVis,vec2(ga+float(i)*.009/float(max(VT,1)),.5)).r; un+=smoothstep(vr+.1,vr+.9,dist); } un*=(1./float(VT*2+1))*(1.-.75*smoothstep(2.2,2.9,vW.z)); if(uKind==3) un*=.3;
@@ -187,7 +187,7 @@ void main(){
   if(uHurt>.01){ vec2 k=c*dot(c,c)*uHurt*.02; col.r=texture(uTex,uv+k).r; col.b=texture(uTex,uv-k).b; }
 #endif
 #if Q>1
-  if(uFx>.5){ vec2 t=2./uRes; float a=0.; for(int y=-1;y<=2;y++) for(int x=-1;x<=2;x++) a+=texture(uAo,uv+(vec2(x,y)-.5)*t).r; col*=mix(vec3(1.),vec3(a/16.),.85); }
+  if(uFx>.5){ vec2 t=2./uRes; float a=0.; for(int y=-1;y<=1;y+=2) for(int x=-1;x<=1;x+=2) a+=texture(uAo,uv+vec2(x,y)*t).r; col*=mix(vec3(1.),vec3(a/4.),.85); }
 #endif
   // 색 보정: lift/gamma/gain. 장소와 시각에 따라 render.js가 섞어 준다. 대비는 S자로
   float g=dot(col,vec3(.3,.59,.11)); col=mix(vec3(g),col,uSat*(1.-uLow*.55));

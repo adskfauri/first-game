@@ -7,6 +7,7 @@ import { UI } from './ui.js';
 import { World } from './world.js';
 import { clamp } from './util.js';
 import { ITEMS } from './items.js';
+import { Pace, STEPS } from './pace.js';
 import { KEY, Vault, pack, unpack, valid } from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -93,19 +94,20 @@ const away = () => { save(); pause(true); audio.suspend(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else resize(); }); addEventListener('pagehide', away); addEventListener('blur', away); document.addEventListener('freeze', away); addEventListener('pageshow', resize);
 
 // ── 루프 ──
-let slow = 0, fast = 0;
+const pace = new Pace(opt.lv?.q === quality ? clamp(opt.lv.n | 0, 0, STEPS.length - 1) : 0);
+/** 화질 단계를 그리기에 반영하고 다음에 열 때도 그 단계로 시작한다 */
+function grade(keep) { const [k, fx, ms] = STEPS[pace.lv]; renderer.auto = k; renderer.ms = ms; renderer.fx = !!fx && renderer.q.n > 0; resize(); if (keep) { opt.lv = { q: quality, n: pace.lv }; vault.set(KEY.opt, opt); } }
 function loop(now) {
-  requestAnimationFrame(loop); const raw = (now - last) / 1000, t0 = performance.now(); last = now; const dt = clamp(raw, 0.001, 0.05); if (state === 'title' && back) { back.now += dt; back.p.phase = 0; stage(); for (const z of back.zombies) z.vis = 1; back.reveal = true; try { renderer.frame(back, dt); } catch (e) { crash(e); } return; }
+  requestAnimationFrame(loop); if (state === 'play' && pace.skip()) return; const raw = (now - last) / 1000, t0 = performance.now(), step = state === 'play' ? pace.dt(raw) : raw; last = now; const dt = clamp(step, 0.001, 0.05); if (state === 'title' && back) { back.now += dt; back.p.phase = 0; stage(); for (const z of back.zombies) z.vis = 1; back.reveal = true; try { renderer.frame(back, dt); } catch (e) { crash(e); } return; }
   if (!game) return; if (state === 'play' || (state === 'dead' && game.p.dead)) {
-    const inp = input.read(game, renderer, dt); if (ui.panel) { inp.attack = false; } for (let left = clamp(raw, 0.001, 0.25); left > 0.0005 && game; left -= 0.05) game.tick(Math.min(left, 0.05), inp); audio.update(game); ui.hud(game, renderer, dt); if (ui.panel && (uiT -= dt) < 0) { uiT = 0.5; const l = ui.loot; if (l && Math.hypot(l.x - game.p.x, l.y - game.p.y) > 3.2) ui.close(); }
+    const inp = input.read(game, renderer, dt); if (ui.panel) { inp.attack = false; } for (let left = clamp(step, 0.001, 0.25); left > 0.0005 && game; left -= 0.05) game.tick(Math.min(left, 0.05), inp); audio.update(game); ui.hud(game, renderer, dt); if (ui.panel && (uiT -= dt) < 0) { uiT = 0.5; const l = ui.loot; if (l && Math.hypot(l.x - game.p.x, l.y - game.p.y) > 3.2) ui.close(); }
     if ((saveT -= dt) < 0) { save(); if (!game) return; }
-    // 느린 기기에서는 해상도를 스스로 낮춘다
-    if (raw > 0.03 && raw < 0.5) slow++; else fast++; if (slow + fast > 90) { if (slow > 60) { if (renderer.fx) renderer.fx = false; else if (renderer.scale > 0.55) { renderer.scale *= 0.82; resize(); } } slow = fast = 0; }
   }
   // 멈춘 동안에는 바뀔 때만 다시 그려 배터리를 아낀다
   if (state === 'pause') { if (!dirty) return; dirty = false; }
   try { renderer.frame(game, state === 'pause' ? 0.0001 : dt); } catch (e) { crash(e); }
-  if (opt.perf && state === 'play' && raw < 5) ui.perf(raw * 1000, performance.now() - t0, renderer, game, vault);
+  if (state === 'play' && pace.add(raw, (performance.now() - t0) / 1000)) grade(true);
+  if (opt.perf && state === 'play' && raw < 5) ui.perf(raw * 1000, performance.now() - t0, renderer, game, vault, pace);
 }
 let crashed = false; function crash(e) { if (crashed) return; crashed = true; console.error(e); fatal('그래픽 오류가 났습니다. 새로고침해 주세요.'); }
 function fatal(m) { $('#loading').hidden = false; $('#loading p').textContent = m; $('#bar').hidden = true; }
@@ -122,6 +124,6 @@ $('#resume').onclick = () => pause(false); $('#totitle').onclick = title; $('#ag
 (async () => {
   sound(); perf(); navigator.storage?.persist?.().catch(() => {}); try { renderer = new Renderer($('#view'), quality in { low: 1, mid: 1, high: 1 } ? quality : 'mid'); } catch (e) { console.error(e); return fatal(e.message === 'WebGL2' ? '이 브라우저는 WebGL2를 지원하지 않습니다. 최신 Chrome이나 Safari(iOS 15 이상)로 열어 주세요.' : '그래픽을 준비하지 못했습니다.'); }
   $('#view').addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); fatal('화면을 다시 준비하는 중…'); crashed = true; const retry = () => setTimeout(() => { if (!document.hidden) location.reload(); }, 3000); retry(); document.addEventListener('visibilitychange', retry); }); $('#view').addEventListener('webglcontextrestored', () => location.reload());
-  resize(); await renderer.load(new World(1), (k) => { $('#bar i').style.width = k * 100 + '%'; }); $('#loading').hidden = true; if (qs.has('test')) window.__t = { game: null, renderer, ui, input, audio, act, save, title, get state() { return state; } };
-  title(); last = performance.now(); requestAnimationFrame(loop); offline();
+  resize(); await renderer.load(new World(1), (k) => { $('#bar i').style.width = k * 100 + '%'; }); if (qs.has('test')) window.__t = { game: null, pace, renderer, ui, input, audio, act, save, title, get state() { return state; } };
+  title(); renderer.warm(back); grade(); last = performance.now(); $('#loading').hidden = true; requestAnimationFrame(loop); offline();
 })();
