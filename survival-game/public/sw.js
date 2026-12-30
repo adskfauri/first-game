@@ -1,7 +1,7 @@
 // 신호가 끊긴 곳에서 다시 열어도 이어하기가 되도록 파일을 기기에 둔다.
 // 한 판본의 파일을 통째로 받아 두고 그 묶음으로만 연다. 신호가 약해도 새 파일과 옛 파일이 섞이지 않는다.
 // 새 판본은 뒤에서 다 받은 뒤 첫 화면에서 바꾼다(main.js). VERSION은 npm run build가 파일 내용으로 적는다.
-const VERSION = 'b6a395c2d58a';
+const VERSION = '2326e8565e21';
 const PRE = 'last-neighborhood-', CACHE = PRE + VERSION;
 const FILES = ['./', 'style.css', 'icon.svg', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', ...['audio', 'food', 'game', 'home', 'human', 'input', 'items', 'longplay', 'main', 'materials', 'mesh', 'moods', 'moves', 'pace', 'render', 'shaders', 'skin', 'store', 'town', 'ui', 'util', 'world', 'wounds'].map((n) => `js/${n}.js`)];
 const URLS = new Set(FILES.map((f) => new URL(f, self.registration.scope).href)), ROOT = new URL('./', self.registration.scope).href;

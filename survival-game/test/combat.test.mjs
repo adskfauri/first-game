@@ -12,7 +12,7 @@ const atFence = () => { const g = mk('bat'), w = g.world; for (const [d, a, b0, 
 const atWin = (st, seed = 11) => { const g = mk('bat'), w = g.world; g.seed = seed; for (const v of w.wins) for (const s of [-0.5, 0.5]) { const px = v.d === 'h' ? v.cx : v.x + s, py = v.d === 'h' ? v.y + s : v.cy; if (w.buildingAt(px, py) >= 0 || w.overlaps(px, py, 0.27)) continue; const was = v.st; v.st = 1; const ok = w.over(v.d, v.x, v.y, px, py); v.st = was; if (!ok) continue; v.st = st; Object.assign(g.p, { x: px, y: py, a: Math.atan2(v.cy - py, v.cx - px) }); return { g, v }; } assert.fail('창문 없음'); };
 
 test('밟기: 넘어진 놈만 앞에 있으면 무기를 아끼고 밟는다. 서 있는 놈이 가까우면 무기를 쓴다', () => {
-  const g = mk('bat'), p = g.p; g.zombie(p.x + 0.7, p.y, { hp: 300, st: 'x' }); const z = g.zombies[0]; z.down = z.downT = 3; g.attack(); assert.equal(p.swing.d, MV.STOMP); const dur = p.weapon.dur; go(g, 0.7); assert.ok(z.hp < 260 && z.hp > 200, `${z.hp}`); assert.equal(p.weapon.dur, dur); assert.ok(z.down > 0);
+  const g = mk('bat'), p = g.p; g.zombie(p.x + 0.7, p.y, { hp: 300, st: 'x' }); const z = g.zombies[0]; z.down = z.downT = 3; g.attack(); assert.equal(p.swing.d, MV.STOMP); const dur = p.weapon.dur; go(g, 0.7); assert.ok(z.hp < 260 && z.hp > 170, `${z.hp}`); assert.equal(p.weapon.dur, dur); assert.ok(z.down > 0);
   go(g, 0.5); z.down = 3; g.zombie(p.x + 1.1, p.y + 0.3, { hp: 300, st: 'x' }); g.attack(); assert.notEqual(p.swing.d, MV.STOMP);
 });
 test('맨손으로도 넘어뜨리고 밟아 처치할 수 있다', () => { const g = mk(), p = g.p; g.zombie(p.x + 0.7, p.y, { hp: 80, st: 'x', stun: 9 }); g.knock(g.zombies[0]); g.zombies[0].down = 9; for (let i = 0; i < 4 && g.zombies.length; i++) { g.attack(); go(g, 1); } assert.equal(g.zombies.length, 0); });

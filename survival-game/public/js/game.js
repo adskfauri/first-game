@@ -122,17 +122,17 @@ export class Game {
     const one = WD.BAND[id] || id === 'antiseptic'; if (one && !w) w = WD.target(p, id);
     this.startAct({ type: 'use', T: ITEMS[id].all ? 2.6 : 1.3, label: WD.BAND[id] ? (w.band ? '붕대 가는 중' : '붕대 감는 중') : id === 'antiseptic' ? '소독하는 중' : '치료 중', done: () => { if (!one || p.wounds.includes(w)) this.consume(id, w); }, move: true }); this.sfx('cloth');
   }
-  consume(id, w) {
-    const p = this.p, d = ITEMS[id]; if (!this.take(id)) return;
-    p.food = clamp(p.food + (d.food ?? 0), 0, 100); p.water = clamp(p.water + (d.water ?? 0), 0, 100); p.stam = clamp(p.stam + (d.stamina ?? 0), 0, 100); p.fatigue = clamp(p.fatigue + (d.fatigue ?? 0), 0, 100); p.hp = clamp(p.hp + (d.heal ?? 0) * (1 + 0.1 * LP.perk(this, 'heal')), 0, 100); if (d.kind !== 'food') WD.apply(this, id, w); if (d.bad && this.r() < d.bad) { p.sick = Math.max(p.sick, 3); this.toast('맛이 이상하다. 속이 메스껍다', 1); }
+  consume(id, w, quiet) {
+    const p = this.p, d = ITEMS[id], it = { ...p.inv.findLast((i) => i.id === id) }; if (!this.take(id)) return; const q = d.kind === 'food' ? FD.eat(this, it) : 1;
+    p.food = clamp(p.food + (d.food ?? 0) * q, 0, 100); p.water = clamp(p.water + (d.water ?? 0), 0, 100); p.stam = clamp(p.stam + (d.stamina ?? 0), 0, 100); p.fatigue = clamp(p.fatigue + (d.fatigue ?? 0), 0, 100); p.hp = clamp(p.hp + (d.heal ?? 0) * (1 + 0.1 * LP.perk(this, 'heal')), 0, 100); if (d.kind !== 'food') WD.apply(this, id, w); if (d.bad && this.r() < d.bad) { p.sick = Math.max(p.sick, 3); this.toast('맛이 이상하다. 속이 메스껍다', 1); }
     if (d.gives) this.give(makeItem(d.gives), true);
-    MD.cheer(p, d); this.known.add('use'); this.toast(`${d.name} 사용`); this.emit('inv');
+    MD.cheer(p, d); this.known.add('use'); if (!quiet) this.toast(`${d.name} 사용`); this.emit('inv');
   }
   toggleFlash() { const p = this.p; if (!this.count('flashlight')) return this.toast('손전등이 없다', 1); if (!p.flash && p.batt <= 0) return this.toast('배터리가 다 됐다', 1); p.flash = !p.flash; this.known.add('flash'); this.sfx('click'); }
 
   // ── 제작 ──
-  canCraft(rc) { return Object.entries(rc.need).every(([k, n]) => this.count(k) >= n) && (rc.out || this.p.weapon?.dur !== undefined); }
-  craft(rc) { if (!this.canCraft(rc)) return this.toast('재료가 부족하다', 1); this.startAct({ type: 'craft', T: rc.time, label: '만드는 중', done: () => { if (!this.canCraft(rc)) return; const w = this.p.weapon; for (const [k, n] of Object.entries(rc.need)) this.take(k, n); if (rc.out) { const it = makeItem(rc.out, rc.n, () => 1); if (!this.give(it, true)) this.drops.push({ x: this.p.x, y: this.p.y, it }); this.toast(`${ITEMS[rc.out].name} 완성`); } else if (w) { w.dur = Math.min(ITEMS[w.id].dur, w.dur + Math.ceil(ITEMS[w.id].dur * 0.5)); this.toast('무기를 손봤다'); } this.stats.crafted++; this.known.add('craft'); this.sfx('craft'); this.emit('inv'); } }); this.sfx('search'); }
+  canCraft(rc) { return (!rc.heat || FD.heat(this) && Object.keys(rc.need).every((k) => FD.usable(this, k))) && Object.entries(rc.need).every(([k, n]) => this.count(k) >= n) && !!(rc.out || this.p.weapon?.dur !== undefined); }
+  craft(rc) { if (!this.canCraft(rc)) return this.toast(rc.heat && !FD.heat(this) ? '불이 있는 곳에서만 요리할 수 있다' : '재료가 부족하다', 1); this.startAct({ type: 'craft', T: rc.time, label: rc.heat ? '요리하는 중' : '만드는 중', done: () => { if (!this.canCraft(rc)) return; const w = this.p.weapon; for (const [k, n] of Object.entries(rc.need)) this.take(k, n); if (rc.out) { const it = makeItem(rc.out, rc.n, () => 1); if (!this.give(it, true)) this.drops.push({ x: this.p.x, y: this.p.y, it }); if (rc.back) this.give(makeItem(rc.back), true); this.toast(`${ITEMS[rc.out].name} 완성`); } else if (w) { w.dur = Math.min(ITEMS[w.id].dur, w.dur + Math.ceil(ITEMS[w.id].dur * 0.5)); this.toast('무기를 손봤다'); } this.stats.crafted++; this.known.add('craft'); this.sfx('craft'); this.emit('inv'); } }); this.sfx('search'); }
 
   startAct(a) { const p = this.p; if (p.dead || p.act?.type === a.type && p.act.label === a.label && p.act.target === a.target) return; p.act = { t: 0, ...a, T: a.T * (['use', 'pry'].includes(a.type) ? 1 : 1 - 0.08 * LP.perk(this, 'hand')) * MD.mods(this).act }; p.swing = null; }
   cancelAct() { if (this.p.act) { this.p.act = null; this.emit('act'); } }
@@ -158,6 +158,7 @@ export class Game {
     for (const c of this.corpses) if (!c.searched || c.items.length) test(c.x + Math.cos(c.a) * c.dir * 0.8, c.y + Math.sin(c.a) * c.dir * 0.8, c.x + Math.cos(c.a) * c.dir * 0.8, c.y + Math.sin(c.a) * c.dir * 0.8, 0.2, () => ({ type: 'box', o: c, x: c.x + Math.cos(c.a) * c.dir * 0.8, y: c.y + Math.sin(c.a) * c.dir * 0.8, z: 0.3, label: c.searched ? '시체 뒤지기 (남은 물건)' : '시체 뒤지기' }));
     for (const d of w.doors) if (!d.broken) { const [x0, y0, x1, y1] = d.d === 'h' ? [d.x + 0.1, d.y, d.x + 0.9, d.y] : [d.x, d.y + 0.1, d.x, d.y + 0.9]; test(x0, y0, x1, y1, 0.31, () => ({ type: 'door', o: d, x: d.cx, y: d.cy, z: 1.3, label: d.boards ? `판자 떼기 (${d.boards}장)` : d.open ? '문 닫기' : '문 열기' })); }
     for (const o of w.wins) if (Math.abs(o.cx - p.x) < 1.2 && Math.abs(o.cy - p.y) < 1.2 && MV.facing(p, o)) { const to = o.st && w.over(o.d, o.x, o.y, p.x, p.y); test(o.cx, o.cy, o.cx, o.cy, 0.31, () => ({ type: 'win', o, x: o.cx, y: o.cy, z: 1.3, label: o.boards ? `판자 떼기 (${o.boards}장)` : !o.st ? '창문 열기' : to ? '창문 넘기' : '창문 (건너편이 막힘)', empty: o.st && !to && !o.boards })); }
+    for (const f of w.fires) test(f.x - 0.3, f.y - 0.3, f.x + 0.3, f.y + 0.3, 0.1, () => ({ type: 'fire', x: f.x, y: f.y, z: 1, label: '불에 요리하기' }));
     for (const s of Object.values(this.sites)) test(s.x - 0.33, s.y - 0.33, s.x + 0.33, s.y + 0.33, 0, () => ({ type: 'site', o: s, x: s.x, y: s.y, z: 1, label: HM.siteLabel(this, s), empty: HM.siteEmpty(this, s) }));
     if (!best || best.empty) { const f = MV.fenceAt(this); if (f) best = { type: 'fence', o: f, x: f.cx, y: f.cy, z: 1.1, label: '담 넘기' }; }
     return best;
@@ -171,6 +172,7 @@ export class Game {
       this.sfx('search'); this.ring(p.x, p.y, NOISE.search, 0.25);
       this.startAct({ type: 'search', target: o, T: (o.time ?? 1) * (o.time ? 1 : 1), label: `${o.name ?? '시체'} 뒤지는 중`, done: () => { o.searched = true; o.sd = this.day; this.stats.loot++; this.known.add('loot'); if (o.b >= 0) { const bt = this.world.buildings[o.b].type; this.known.add('loot:' + bt); } if (o.table === 'car') TW.carTrip(this, o.x, o.y); this.emit('loot', o); if (!o.items.length) this.toast('쓸 만한 것이 없다'); } });
     }
+    if (t.type === 'fire') this.emit('cook');
     if (t.type === 'site') HM.useSite(this, o);
     if (t.type === 'door' || t.type === 'win' && o.boards) {
       if (o.boards) return this.startAct({ type: 'pry', target: o, T: 1.4, label: '판자 떼는 중', done: () => { o.boards--; o.bhp = Math.min(o.bhp, o.boards * BOARD_HP); if (!this.give(makeItem('plank'), true)) this.drops.push({ x: p.x, y: p.y, it: makeItem('plank') }); this.sfx('wood', o.cx, o.cy); this.noise(o.cx, o.cy, NOISE.melee); this.flow = null; } });
@@ -337,7 +339,7 @@ export class Game {
     this.parts = this.parts.filter((q) => { if (q.t >= q.T) return false; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= q.g * dt; if (q.z < 0.03 && q.g > 0) { if (q.blood) this.blood(q.x, q.y, 0.14); return false; } return true; });
     if (this.muzzle && (this.muzzle.t -= dt) <= 0) this.muzzle = null; for (const f of this.world.fires) if (this.near(f, 18) && this.r() < dt * 9) { this.part(f.x + this.r.range(-0.12, 0.12), f.y + this.r.range(-0.12, 0.12), 0.85, { c: [1, 0.45, 0.1], v: 0.12, s: 0.22, T: 0.5, g: -2.6, o: 0.75 }); if (this.r() < 0.4) this.part(f.x, f.y, 1.4, { c: [0.09, 0.09, 0.09], v: 0.15, s: 0.35, T: 2.4, g: -0.5, grow: 2.2, o: 0.35 }); }
     if (p.dead) { p.fall = Math.min(1, p.fall + dt * 1.6); this.updateZombies(dt); return; }
-    this.t += h; this.vitals(dt, h); if (p.dead) return; this.updatePlayer(dt, inp ?? IDLE); this.updateZombies(dt); this.dayFlow(h); LP.update(this, h); TW.update(this, dt, h); HM.update(this, dt, h); FD.update(this, h);
+    this.t += h; this.vitals(dt, h); if (p.dead) return; this.updatePlayer(dt, inp ?? IDLE); this.updateZombies(dt); this.dayFlow(h); LP.update(this, h); TW.update(this, dt, h); HM.update(this, dt, h); FD.update(this, h); FD.poison(this, h); FD.sip(this, dt);
     if (this.sleep) { if (this.threat(9) || p.hurtT > 0.5) this.wake('무언가 다가온다! 잠에서 깼다', 1); else if (this.zombies.some((z) => z.st === 'bash' && this.near(z, 12))) this.wake('문 두드리는 소리에 깼다!', 1); else if (p.fatigue <= 0) this.wake(); else if (p.food <= 0 || p.water <= 0) this.wake('배고픔과 갈증에 깼다', 1); }
   }
   vitals(dt, h) {

@@ -25,7 +25,7 @@ export function siteLabel(g, s) {
 export const siteEmpty = (g, s) => (s.k === 'rain' ? T(g).rw < 1 : !T(g).gf && !g.count('fuel'));
 export function useSite(g, s) {
   const t = T(g), p = g.p; if (s.k === 'gen') return !t.go && !t.gf ? refuel(g) : toggleGen(g); if (t.rw < 1) return g.toast('통이 비었다. 비를 기다리자');
-  g.startAct({ type: 'use', T: 1.2, label: '빗물 받는 중', done: () => { const n = Math.min(g.count('bottle'), Math.floor(t.rw)); if (n) { g.take('bottle', n); const k = g.give(makeItem('water', n), true); if (k < n) g.give(makeItem('bottle', n - k), true); t.rw -= k; g.toast(`물병 ${k}개를 채웠다`); } if (t.rw >= 1 && p.water < 75) { t.rw -= 1; p.water = Math.min(100, p.water + 35); } else if (!n) g.toast('빈 물병이 있으면 담아 갈 수 있다'); g.emit('inv'); } }); g.sfx('drink');
+  g.startAct({ type: 'use', T: 1.2, label: '빗물 받는 중', done: () => { const n = Math.min(g.count('bottle'), Math.floor(t.rw)); if (n) { g.take('bottle', n); const k = g.give(makeItem('rawwater', n), true); if (k < n) g.give(makeItem('bottle', n - k), true); t.rw -= k; g.toast(`빗물 ${k}병을 담았다. 끓여서 마시자`); } else if (p.water < 40) { t.rw -= 1; p.water = Math.min(100, p.water + 35); FD.eat(g, { id: 'rawwater' }); } else g.toast('빈 물병이 있으면 담아 갈 수 있다'); g.emit('inv'); } }); g.sfx('drink');
 }
 function toggleGen(g) { const t = T(g); t.go = t.go ? 0 : 1; g.sfx(t.go ? 'genstart' : 'powerdown', g.sites.gen.x, g.sites.gen.y); g.toast(t.go ? '발전기를 켰다. 냉장고와 등이 돌아온다. 소리가 놈들을 부른다' : '발전기를 껐다'); }
 function refuel(g) { const t = T(g); if (t.gf > FUEL_MAX - FUEL_CAN / 2) return g.toast('연료통이 거의 찼다'); g.startAct({ type: 'use', T: 1.8, label: '연료 넣는 중', done: () => { if (!g.take('fuel')) return; t.gf = Math.min(FUEL_MAX, t.gf + FUEL_CAN); g.toast(`연료 ${hrs(t.gf)} 분량`); g.emit('inv'); } }); g.sfx('drink'); }
@@ -50,6 +50,7 @@ export function alts(g, t) {
   const L = [], o = t?.o; if (!t) return L;
   if (t.type === 'win' && inside(g, o)) { if (o.cur) L.push([o.cur === 2 ? '커튼 걷기' : '커튼 치기', () => curtain(g, o)]); else if (g.count('cloth') >= CURTAIN_CLOTH) L.push([`커튼 달기 (천 ${CURTAIN_CLOTH})`, () => curtain(g, o)]); }
   if (t.type === 'win' && o.st === 1 && !o.boards) L.push(['창문 닫기', () => MV.closeWin(g, o)]);
+  if (t.type === 'box' && o.f?.kind === 'stove' && FD.wired(g, o.b)) L.push(['요리하기', () => g.emit('cook')]);
   if (t.type === 'door' && g.inB >= 0 && g.inB === o.b && FD.wired(g, o.b)) L.push([dark(g) ? '불 켜기' : '불 끄기', () => { const F = g.town.off, i = F.indexOf(g.inB); if (i >= 0) F.splice(i, 1); else F.push(g.inB); g.sfx('click'); }]);
   if (t.type === 'site' && o.k === 'gen' && g.count('fuel') && g.town.gf > 0) L.push(['연료 넣기', () => refuel(g)]);
   return L.slice(0, 2);

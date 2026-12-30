@@ -79,7 +79,7 @@ export function stage(g) { const v = g.p.virus; if (!v) return 0; const e = g.t 
 /** 열이 나면 체력 상한이 서서히 0까지 내려간다. 회복약으로는 늦출 수 없다 */
 export function hpCap(g) { const v = g.p.virus; if (!v) return 100; const e = g.t - v.t, f = fever(v); return e <= f ? 100 : clamp(100 * (1 - (e - f) / (v.d - f)), 0, 100); }
 /** 화면에 보여 줄 증상. 바이러스가 아닌 원인(시체 냄새, 상한 음식, 심한 상처 감염)도 같은 이름으로 나온다 */
-export function symptoms(g) { const p = g.p, s = Math.min(3, stage(g)); return { queasy: s > 1 ? 2 : s || p.sick > 0 ? 1 : 0, fever: Math.max(s - 1, p.infect >= 75 ? 2 : p.infect >= 40 ? 1 : 0, 0) }; }
+export function symptoms(g) { const p = g.p, s = Math.min(3, stage(g)); return { queasy: s > 1 ? 2 : p.sick > 8 ? 2 : s || p.sick > 0 ? 1 : 0, fever: Math.max(s - 1, p.infect >= 75 ? 2 : p.infect >= 40 ? 1 : 0, 0) }; }
 
 // ── 치료 ──
 const worst = (L) => L.sort((a, b) => b.b - a.b || b.inf - a.inf || b.dirt - a.dirt || KIND[b.k].bleed - KIND[a.k].bleed)[0];

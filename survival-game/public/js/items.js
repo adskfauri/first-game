@@ -16,6 +16,12 @@ export const ITEMS = {
   bread: { name: '식빵', kind: 'food', w: 0.3, food: 24, water: -3, rot: 72, icon: 'bread', c: '#b08a52', desc: '사흘이면 곰팡이가 핀다.' },
   meat: { name: '생고기', kind: 'food', w: 0.4, food: 18, rot: 30, raw: 0.6, icon: 'meat', c: '#a34a42', desc: '날로 먹으면 탈이 난다. 하루면 상한다.' },
   egg: { name: '달걀', kind: 'food', w: 0.1, food: 9, rot: 160, raw: 0.25, icon: 'egg', c: '#d8c3a0', desc: '날로도 먹지만 익히는 편이 낫다.' },
+  steak: { name: '구운 고기', kind: 'food', w: 0.4, food: 42, sad: -12, bored: -6, rot: 48, icon: 'meat', c: '#6b4128', desc: '따뜻한 고기. 마음까지 든든하다.' },
+  friedegg: { name: '달걀 부침', kind: 'food', w: 0.2, food: 24, sad: -7, bored: -4, rot: 36, icon: 'egg', c: '#e0b04a', desc: '노릇하게 익었다.' },
+  noodle: { name: '끓인 라면', kind: 'food', w: 0.6, food: 38, water: 16, sad: -14, bored: -8, rot: 20, icon: 'pot', c: '#a8492e', desc: '국물까지 뜨끈하다.' },
+  baked: { name: '구운 감자', kind: 'food', w: 0.2, food: 26, sad: -6, rot: 60, icon: 'apple', c: '#a57a3c', desc: '껍질째 구웠다.' },
+  stew: { name: '깡통 스튜', kind: 'food', w: 0.8, food: 74, water: 14, sad: -16, bored: -8, rot: 40, icon: 'pot', c: '#8a5a34', desc: '있는 것을 다 넣고 끓였다.' },
+  rawwater: { name: '빗물 (오염)', kind: 'food', w: 0.5, water: 40, taint: 0.55, gives: 'bottle', icon: 'bottle', c: '#7c7f55', desc: '그냥 마시면 탈이 나기 쉽다. 끓이면 깨끗하다.' },
   part: { name: '무전기 부품', kind: 'mat', w: 0.2, icon: 'battery', c: '#57646b', desc: '세 개를 모으면 무전기를 고칠 수 있다.' },
   bottle: { name: '빈 물병', kind: 'mat', w: 0.1, icon: 'bottle', c: '#8b9296', desc: '싱크대에서 채울 수 있다.' },
 
@@ -65,6 +71,13 @@ export const ITEMS = {
 export const FIST = { name: '맨손', kind: 'melee', dmg: 18, reach: 1.05, time: 0.62, stam: 5, kb: 3.4, arc: 0.7, style: 'fist' };
 
 export const RECIPES = [
+  // 불 앞에서만 할 수 있는 요리
+  { id: 'boil', heat: 1, out: 'water', n: 1, need: { rawwater: 1 }, time: 2.2, name: '물 끓이기' },
+  { id: 'steak', heat: 1, out: 'steak', n: 1, need: { meat: 1 }, time: 3 },
+  { id: 'friedegg', heat: 1, out: 'friedegg', n: 1, need: { egg: 2 }, time: 2 },
+  { id: 'noodle', heat: 1, out: 'noodle', n: 1, need: { ramen: 1, water: 1 }, time: 3, back: 'bottle' },
+  { id: 'baked', heat: 1, out: 'baked', n: 1, need: { potato: 1 }, time: 2.5 },
+  { id: 'stew', heat: 1, out: 'stew', n: 1, need: { spam: 1, corn: 1, water: 1 }, time: 4, back: 'bottle' },
   { id: 'bandage', out: 'bandage', n: 1, need: { cloth: 2 }, time: 1.2 },
   { id: 'sterile', out: 'sterile', n: 2, need: { bandage: 2, antiseptic: 1 }, time: 1.5 },
   { id: 'nailbat', out: 'nailbat', n: 1, need: { bat: 1, nail: 6 }, time: 2.5 },
@@ -133,6 +146,7 @@ const I = {
   bread: '<path d="M4 9c-1-4 4-5 8-5s9 1 8 5l-1 2v8H5v-8z" fill="{c}"/><path d="M6.500 10c-1-3 3-3.800 5.500-3.800s6.500.8 5.500 3.800l-.7 1v6.200H7.200V11z" fill="#e2cb9b"/>',
   meat: '<path d="M4 12c0-5 6-8 11-7s7 5 4 9-6 6-10 6-5-4-5-8z" fill="{c}"/><path d="M6 12c1-4 5-6 9-5s4 4 2 6M9 17c3 1 6-1 8-3" stroke="#e6c0b0" stroke-width="1.600" fill="none"/><circle cx="9.500" cy="12.500" r="1.900" fill="#e8dcc8"/>',
   egg: '<path d="M12 3c4 0 7 6 7 10.500S16 21 12 21s-7-3-7-7.500S8 3 12 3z" fill="{c}"/><path d="M9 7c-1.500 2-2 4-2 6" stroke="#fff7" stroke-width="1.500" fill="none"/>',
+  pot: '<path d="M4 10h16v6c0 3-3 5-8 5s-8-2-8-5z" fill="#6d757a"/><ellipse cx="12" cy="10" rx="8" ry="2.800" fill="{c}"/><path d="M2 11h3M19 11h3" stroke="#444" stroke-width="2.400"/><path d="M9 6c-1-1.500 1-2 0-4M14 6c-1-1.500 1-2 0-4" stroke="#fff6" stroke-width="1.300" fill="none"/>',
   can: '<ellipse cx="12" cy="6" rx="6" ry="2.2" fill="#aab0b2"/><path d="M6 6v12c0 1.3 2.7 2.3 6 2.3s6-1 6-2.3V6c0 1.2-2.7 2.2-6 2.2S6 7.2 6 6z" fill="{c}"/><path d="M6 11c2 1.5 10 1.5 12 0v4c-2 1.5-10 1.5-12 0z" fill="#0004"/>',
   pack: '<path d="M6 4l12 1-1 15-11-1z" fill="{c}"/><path d="M6 4l12 1v2L6 6zM6 17l11 1v2L6 19z" fill="#fff3"/><path d="M8 9l7 1-1 5-6-1z" fill="#0005"/>',
   bar: '<path d="M3 14L17 5l4 5L7 19z" fill="{c}"/><path d="M3 14l4-2.5 4 5L7 19z" fill="#b9a16d"/>',

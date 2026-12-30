@@ -45,7 +45,7 @@ await Promise.all([
     await page.keyboard.press('KeyE'); check('E로 손전등 줍기', await until(() => __t.game.count('flashlight') === 1));
     await page.keyboard.press('KeyF'); check('F로 손전등 켜기', await g(() => __t.game.p.flash)); await shot('home');
     // 옷장까지 걸어가 수색
-    await g(() => { const w = __t.game.world, c = w.containers.find((v) => v.b === 0 && v.table === 'kitchen'); c.items = [{ id: 'tuna', n: 1 }, { id: 'water', n: 1 }]; Object.assign(__t.game.p, { x: c.x, y: c.y + 0.75, food: 40, water: 40 }); __t.game.p.a = -Math.PI / 2; });
+    await g(() => { const w = __t.game.world, c = w.containers.find((v) => v.b === 0 && v.table === 'kitchen'); c.items = [{ id: 'tuna', n: 1 }, { id: 'water', n: 1 }]; Object.assign(__t.game.p, { x: c.x, y: c.y + 0.75, food: 40, water: 65 }); __t.game.p.a = -Math.PI / 2; });
     await until(() => __t.ui.tgt?.type === 'box'); await page.keyboard.press('KeyE'); check('E로 수색 게이지 시작', await until(() => __t.game.p.act?.type === 'search')); check('수색이 끝나면 루팅 창이 열린다', await until(() => __t.ui.loot)); await shot('loot');
     await page.click('#takeall'); check('모두 줍기 → 가방', await g(() => __t.game.count('tuna') >= 1 && __t.game.count('water') >= 1));
     await page.keyboard.press('KeyI'); await until(() => !document.querySelector('#panel').hidden); const f0 = await g(() => __t.game.p.food); await page.locator('#list li', { hasText: '참치캔' }).locator('[data-use]').click(); check('아이템 사용으로 허기 회복', await until((f) => __t.game.p.food > f + 20, f0), `${f0.toFixed(0)} → ${(await g(() => __t.game.p.food)).toFixed(0)}`);

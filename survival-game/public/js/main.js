@@ -24,7 +24,7 @@ const input = new Input(document, $('#view'), (a, v) => act(a, v));
 const show = (id) => { for (const s of ['title', 'pause', 'dead']) $('#' + s).hidden = s !== id; document.body.dataset.state = state; };
 
 function on(type, d, force) {
-  if (type === 'toast') ui.toast(d.m, d.bad); else if (type === 'sfx') audio.play(d); else if (type === 'shake') renderer.shake = Math.max(renderer.shake, d); else if (type === 'loot') { if (d.items.length || force) ui.openLoot(d); } else if (type === 'inv' || type === 'act') { ui.draw(); saveSoon(); } else if (type === 'place') ui.place(d); else if (type === 'save' || type === 'goal') saveSoon(); else if (type === 'dead') died(d); else if (type === 'sleep') { ui.close(); $('#sleeping').hidden = !d; }
+  if (type === 'toast') ui.toast(d.m, d.bad); else if (type === 'sfx') audio.play(d); else if (type === 'shake') renderer.shake = Math.max(renderer.shake, d); else if (type === 'loot') { if (d.items.length || force) ui.openLoot(d); } else if (type === 'inv' || type === 'act') { ui.draw(); saveSoon(); } else if (type === 'place') ui.place(d); else if (type === 'cook') ui.open('craft'); else if (type === 'save' || type === 'goal') saveSoon(); else if (type === 'dead') died(d); else if (type === 'sleep') { ui.close(); $('#sleeping').hidden = !d; }
 }
 const saveSoon = () => { saveT = Math.min(saveT, 1); };
 function save() { if (!game || game.p.dead || state === 'title') return; const t0 = performance.now(), s = game.save(); saveT = SAVE_EVERY; if (!valid(s)) return;
