@@ -4,14 +4,17 @@ import { rng, clamp } from './util.js';
 import { W } from './world.js';
 import { ITEMS, rollLoot, makeItem } from './items.js';
 import { siren } from './town.js';
+import { place } from './home.js';
+import { join } from './food.js';
 
 export const PERKS = {
   pack: ['짐꾼', '무게 한도 +2kg'], arm: ['완력', '근접 피해 +7%'], lung: ['지구력', '기력 소모 -7%'], hand: ['손재주', '수색·제작·판자 시간 -8%'], foot: ['발소리', '이동 소음 반경 -7%'], heal: ['회복력', '치료·자연 회복 +10%'],
 };
 export const PERK_MAX = 5;
 export const BASE = {
-  rain: { name: '빗물받이', desc: '비가 오면 우리 집 냉장고에 생수가 쌓인다 (최대 6병)', need: { plank: 3, cloth: 2, tape: 1 }, time: 3, icon: 'water' },
+  rain: { name: '빗물받이', desc: '마당에 통을 놓는다. 비가 오면 12병 분량까지 찬다', need: { plank: 3, cloth: 2, tape: 1 }, time: 3, icon: 'water' },
   garden: { name: '텃밭 상자', desc: '이틀마다 감자가 우리 집 냉장고에 쌓인다 (최대 6개)', need: { plank: 4, stick: 2, bottle: 2 }, time: 3, icon: 'potato' },
+  gen: { name: '발전기', desc: '마당에 놓는다. 연료를 넣고 켜면 단전 뒤에도 냉장고와 등이 돈다. 시끄럽다', need: { genset: 1, tape: 1 }, time: 4, icon: 'genset' },
   door: { name: '현관 보강', desc: '우리 집 바깥문 내구도 2배, 지금 바로 수리', need: { plank: 4, nail: 16 }, time: 4, icon: 'hammer' },
   alarm: { name: '깡통 경보줄', desc: '좀비가 집 12m 안에 오면 먼저 알려 준다', need: { nail: 4, bottle: 3, cloth: 1 }, time: 2, icon: 'nail' },
 };
@@ -116,7 +119,7 @@ export function restock(g) {
   return n;
 }
 /** 우리 집 냉장고에 거점 시설 산출물을 넣는다 */
-function deliver(g, id, max) { const c = g.world.containers.find((v) => v.b === 0 && v.table === 'fridge'), it = c.items.find((i) => i.id === id); if ((it?.n ?? 0) >= max) return false; if (it) it.n++; else c.items.push(makeItem(id, 1)); return true; }
+function deliver(g, id, max) { const c = g.world.containers.find((v) => v.b === 0 && v.table === 'fridge'), it = c.items.find((i) => i.id === id); if ((it?.n ?? 0) >= max) return false; if (it) join(it, { id, a: 0 }, 1); else c.items.push(makeItem(id, 1)); return true; }
 
 /** 매 스텝 호출. h는 지난 게임 시간 */
 export function update(g, h) {
@@ -129,13 +132,12 @@ export function update(g, h) {
     g.emit('save');
   }
   if (hr >= 13 && hr < 17 && g.alDay < d) { g.alDay = d; if (plan(g.seed, d).includes('alarm')) carAlarm(g); }
-  if (g.base.rain) { g.base.w = (g.base.w ?? 0) + h * (0.03 + g.rain * 0.75); if (g.base.w >= 1) { g.base.w = 0; deliver(g, 'water', 6); } }
   if (g.base.alarm && g.inB === 0 && g.now > (g.alT ?? 0)) { const b = g.world.buildings[0], cx = b.x + b.w / 2, cy = b.y + b.h / 2; if (g.zombies.some((z) => Math.hypot(z.x - cx, z.y - cy) < 12)) { g.alT = g.now + 45; g.sfx('reload', cx, cy); if (g.sleep) g.wake('경보줄이 울려 잠에서 깼다', 1); else g.toast('경보줄이 흔들린다. 집 근처에 뭔가 있다', 1); } }
   for (const e of g.events) { if (eventDone(g, e) && !g.known.has('ev' + e.id)) g.known.add('ev' + e.id); if (e.type === 'supply' && !e.box.searched && g.near(e, 26) && g.r() < h * 36 * 7) g.part(e.x, e.y, 0.9, { c: [0.5, 0.07, 0.05], v: 0.25, s: 0.4, T: 2.6, g: -0.55, grow: 2.4, o: 0.4 }); }
 }
 export function build(g, id) {
   const b = BASE[id]; if (g.base[id]) return; if (g.inB !== 0) return g.toast('우리 집 안에서만 만들 수 있다', 1); if (!canBuild(g, id)) return g.toast('재료가 부족하다', 1);
-  g.startAct({ type: 'build', label: `${b.name} 만드는 중`, T: b.time, done: () => { if (!canBuild(g, id)) return; for (const [k, n] of Object.entries(b.need)) g.take(k, n); g.base[id] = g.day; if (id === 'door') for (const d of g.world.doors) if (d.b === 0 && d.ext && !d.broken) d.hp = DOOR_HP * 2; if (id === 'rain' || id === 'garden') g.world.containers.find((v) => v.b === 0 && v.table === 'fridge').searched = true; g.sfx('wood'); g.note(`${b.name}을(를) 만들었다`); g.emit('inv'); } }); g.sfx('hammer');
+  g.startAct({ type: 'build', label: `${b.name} 만드는 중`, T: b.time, done: () => { if (!canBuild(g, id)) return; for (const [k, n] of Object.entries(b.need)) g.take(k, n); g.base[id] = g.day; if (id === 'door') for (const d of g.world.doors) if (d.b === 0 && d.ext && !d.broken) d.hp = DOOR_HP * 2; place(g); if (id === 'garden') g.world.containers.find((v) => v.b === 0 && v.table === 'fridge').searched = true; g.sfx('wood'); g.note(`${b.name}을(를) 만들었다`); g.emit('inv'); } }); g.sfx('hammer');
 }
 export const canBuild = (g, id) => !g.base[id] && Object.entries(BASE[id].need).every(([k, n]) => g.count(k) >= n);
 /** 무전기가 있으면 내일 일을 알려 준다 */

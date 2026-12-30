@@ -281,7 +281,7 @@ export class World {
     this.startDrops = [{ x: h.x + 2.9, y: h.y + 3.1, it: { id: 'flashlight', n: 1 } }, { x: h.x + 4.4, y: h.y + 5.6, it: { id: 'bat', n: 1, dur: 60 } }];
     // 파출소에는 권총 한 자루, 약국에는 항생제가 반드시 있다
     const need = (type, table, id, n) => { const cs = this.containers.filter((c) => this.buildings[c.b]?.type === type && c.table === table); if (cs.length && !cs.some((c) => c.items.some((i) => i.id === id))) r.pick(cs).items.push(makeItem(id, n, r)); };
-    need('police', 'armory', 'pistol', 1); need('police', 'armory', 'ammo9', 12); need('pharm', 'pharmacy', 'antibiotic', 1); need('hardware', 'hardware', 'hammer', 1); need('hardware', 'hardware', 'nail', 12);
+    need('police', 'armory', 'pistol', 1); need('police', 'armory', 'ammo9', 12); need('pharm', 'pharmacy', 'antibiotic', 1); need('hardware', 'hardware', 'hammer', 1); need('hardware', 'hardware', 'nail', 12); need('hardware', 'hardware', 'genset', 1); need('hardware', 'hardware', 'fuel', 1);
   }
 
   // ── 통과 판정 ──
@@ -294,8 +294,8 @@ export class World {
   }
   /** 창문. 세워 둔 순서대로 번호가 붙고, 저장에는 처음과 달라진 것만 적는다. st 0 닫힘, 1 열림, 2 깨짐 */
   findWins() {
-    const r = rng(this.seed ^ 0x77e1); this.wins = []; this.winAt = new Map();
-    for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) for (const d of ['h', 'v']) { const k = this.e(x, y); if ((d === 'h' ? this.wallN : this.wallW)[k] !== WINDOW) continue; const q = r(), cx = d === 'h' ? x + 0.5 : x, cy = d === 'h' ? y : y + 0.5, a = this.buildingAt(cx - (d === 'v' ? 0.5 : 0), cy - (d === 'h' ? 0.5 : 0)), b = a >= 0 ? a : this.buildingAt(cx, cy), type = this.buildings[b].type, w = { i: this.wins.length, win: 1, d, x, y, b, cx, cy, sill: type !== 'house' && type !== 'ware' ? 0.55 : 0.95, st: b && q < 0.22 ? 2 : 0, hp: 25, boards: 0, bhp: 0, shake: 0 }; this.wins.push(w); this.winAt.set(d + k, w); }
+    const r = rng(this.seed ^ 0x77e1), rc = rng(this.seed ^ 0x2c19); this.wins = []; this.winAt = new Map();
+    for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) for (const d of ['h', 'v']) { const k = this.e(x, y); if ((d === 'h' ? this.wallN : this.wallW)[k] !== WINDOW) continue; const q = r(), cx = d === 'h' ? x + 0.5 : x, cy = d === 'h' ? y : y + 0.5, a = this.buildingAt(cx - (d === 'v' ? 0.5 : 0), cy - (d === 'h' ? 0.5 : 0)), b = a >= 0 ? a : this.buildingAt(cx, cy), type = this.buildings[b].type, w = { i: this.wins.length, win: 1, d, x, y, b, cx, cy, sill: type !== 'house' && type !== 'ware' ? 0.55 : 0.95, st: b && q < 0.22 ? 2 : 0, hp: 25, boards: 0, bhp: 0, shake: 0, cur: !b || type === 'house' && rc() < 0.5 ? 1 : 0 }; this.wins.push(w); this.winAt.set(d + k, w); }
   }
   win(d, x, y) { return this.winAt.get(d + this.e(x, y)); }
   /** 손과 무기가 막히는가: 울타리 너머와 열린 창으로는 닿는다 */
@@ -310,6 +310,7 @@ export class World {
   }
   sightEdge(d, x, y) {
     const v = d === 'h' ? this.wallN[this.e(x, y)] : this.wallW[this.e(x, y)];
+    if (v === WINDOW) { const w = this.win(d, x, y); return w.cur === 2 || w.boards >= 2; }
     return v === WALL || (v === DOOR && !this.door(d, x, y).open);
   }
   block(d, x, y, m) { return m === 2 ? this.reachEdge(d, x, y) : m ? this.solidEdge(d, x, y) : this.sightEdge(d, x, y); }

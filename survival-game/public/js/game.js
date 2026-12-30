@@ -7,6 +7,8 @@ import * as WD from './wounds.js';
 import * as MD from './moods.js';
 import * as MV from './moves.js';
 import * as TW from './town.js';
+import * as FD from './food.js';
+import * as HM from './home.js';
 import { ITEMS, FIST, RECIPES, rollLoot, makeItem, stackable } from './items.js';
 
 export const HOUR = 36;           // 게임 1시간 = 36초
@@ -29,7 +31,7 @@ export class Game {
     this.t = START_HOUR; this.now = 0; this.zombies = []; this.corpses = []; this.drops = []; this.decals = []; this.decalVer = 0; this.parts = []; this.rings = [];
     this.stats = { kills: 0, loot: 0, dist: 0, shots: 0, crafted: 0, boards: 0 }; this.goal = 0; this.rain = 0; this.rainTo = 0; this.fogK = 0.5; this.inB = -1; this.hitstop = 0; this.fade = 0; this.sleep = null; this.over = null; this.visited = new Set([0]);
     this.flowT = 0; this.flow = null; this.hordeDay = 0; this.wave2 = 0; this.warned = 0; this.popDay = 1; this.lastSave = 0; this.known = new Set();
-    Object.assign(this, LP.initial()); this.town = TW.initial(this.seed); this.sirens = []; this.heli = null; this.p = newPlayer(this.world.spawn);
+    Object.assign(this, LP.initial()); this.town = TW.initial(this.seed); this.sirens = []; this.heli = null; this.sites = {}; this.p = newPlayer(this.world.spawn);
     if (save) this.load(save); else this.populate();
   }
   emit(type, data, x) { this.on(type, data, x); }
@@ -83,7 +85,7 @@ export class Game {
     const have = stackable(it.id) && p.inv.find((i) => i.id === it.id);
     if (!have && p.inv.length >= this.slots()) n = 0;
     if (n <= 0) { if (!quiet) this.toast(room > 0 ? '가방에 빈 칸이 없다' : '더는 들 수 없다', 1); return 0; }
-    if (have) have.n += n; else { p.inv.push({ ...it, n }); }
+    if (have) FD.join(have, it, n); else { p.inv.push({ ...it, n }); }
     if (['melee', 'gun', 'food', 'med'].includes(d.kind) && !p.hot.includes(it.id)) { const i = p.hot.indexOf(null); if (i >= 0) p.hot[i] = it.id; }
     if (!p.weapon && (d.kind === 'melee' || d.kind === 'gun')) { p.weapon = p.inv.at(-1); this.toast(`${d.name} 장착`); }
     { const v = MD.level(this, 'heavy'); if (v > was) this.toast(`${MD.MOOD.heavy.n[v - 1]} — 짐 때문에 ${v > 2 ? '달릴 수 없다' : '느려진다'}`, 1); }
@@ -155,7 +157,8 @@ export class Game {
     for (const e of this.events) if (e.box && (!e.box.searched || e.box.items.length)) test(e.x - 0.45, e.y - 0.45, e.x + 0.45, e.y + 0.45, 0, () => ({ type: 'box', o: e.box, x: e.x, y: e.y, z: 0.9, label: `${e.box.name} ${e.box.searched ? '열기' : '수색'}` }));
     for (const c of this.corpses) if (!c.searched || c.items.length) test(c.x + Math.cos(c.a) * c.dir * 0.8, c.y + Math.sin(c.a) * c.dir * 0.8, c.x + Math.cos(c.a) * c.dir * 0.8, c.y + Math.sin(c.a) * c.dir * 0.8, 0.2, () => ({ type: 'box', o: c, x: c.x + Math.cos(c.a) * c.dir * 0.8, y: c.y + Math.sin(c.a) * c.dir * 0.8, z: 0.3, label: c.searched ? '시체 뒤지기 (남은 물건)' : '시체 뒤지기' }));
     for (const d of w.doors) if (!d.broken) { const [x0, y0, x1, y1] = d.d === 'h' ? [d.x + 0.1, d.y, d.x + 0.9, d.y] : [d.x, d.y + 0.1, d.x, d.y + 0.9]; test(x0, y0, x1, y1, 0.31, () => ({ type: 'door', o: d, x: d.cx, y: d.cy, z: 1.3, label: d.boards ? `판자 떼기 (${d.boards}장)` : d.open ? '문 닫기' : '문 열기' })); }
-    for (const o of w.wins) if (Math.abs(o.cx - p.x) < 1.2 && Math.abs(o.cy - p.y) < 1.2 && MV.facing(p, o)) { const to = o.st && w.over(o.d, o.x, o.y, p.x, p.y); test(o.cx, o.cy, o.cx, o.cy, 0.31, () => ({ type: 'win', o, x: o.cx, y: o.cy, z: 1.3, label: !o.st ? '창문 열기' : to ? '창문 넘기' : '창문 (건너편이 막힘)', empty: o.st && !to })); }
+    for (const o of w.wins) if (Math.abs(o.cx - p.x) < 1.2 && Math.abs(o.cy - p.y) < 1.2 && MV.facing(p, o)) { const to = o.st && w.over(o.d, o.x, o.y, p.x, p.y); test(o.cx, o.cy, o.cx, o.cy, 0.31, () => ({ type: 'win', o, x: o.cx, y: o.cy, z: 1.3, label: o.boards ? `판자 떼기 (${o.boards}장)` : !o.st ? '창문 열기' : to ? '창문 넘기' : '창문 (건너편이 막힘)', empty: o.st && !to && !o.boards })); }
+    for (const s of Object.values(this.sites)) test(s.x - 0.33, s.y - 0.33, s.x + 0.33, s.y + 0.33, 0, () => ({ type: 'site', o: s, x: s.x, y: s.y, z: 1, label: HM.siteLabel(this, s), empty: HM.siteEmpty(this, s) }));
     if (!best || best.empty) { const f = MV.fenceAt(this); if (f) best = { type: 'fence', o: f, x: f.cx, y: f.cy, z: 1.1, label: '담 넘기' }; }
     return best;
   }
@@ -168,30 +171,32 @@ export class Game {
       this.sfx('search'); this.ring(p.x, p.y, NOISE.search, 0.25);
       this.startAct({ type: 'search', target: o, T: (o.time ?? 1) * (o.time ? 1 : 1), label: `${o.name ?? '시체'} 뒤지는 중`, done: () => { o.searched = true; o.sd = this.day; this.stats.loot++; this.known.add('loot'); if (o.b >= 0) { const bt = this.world.buildings[o.b].type; this.known.add('loot:' + bt); } if (o.table === 'car') TW.carTrip(this, o.x, o.y); this.emit('loot', o); if (!o.items.length) this.toast('쓸 만한 것이 없다'); } });
     }
-    if (t.type === 'door') {
+    if (t.type === 'site') HM.useSite(this, o);
+    if (t.type === 'door' || t.type === 'win' && o.boards) {
       if (o.boards) return this.startAct({ type: 'pry', target: o, T: 1.4, label: '판자 떼는 중', done: () => { o.boards--; o.bhp = Math.min(o.bhp, o.boards * BOARD_HP); if (!this.give(makeItem('plank'), true)) this.drops.push({ x: p.x, y: p.y, it: makeItem('plank') }); this.sfx('wood', o.cx, o.cy); this.noise(o.cx, o.cy, NOISE.melee); this.flow = null; } });
       if (o.open && [p, ...this.zombies].some((c) => Math.abs(c.x - o.cx) < 0.45 && Math.abs(c.y - o.cy) < 0.45)) return this.toast('문이 뭔가에 걸린다');
       o.open = !o.open; if (o.open) TW.trip(this, o.b); this.sfx(o.open ? 'door' : 'doorclose', o.cx, o.cy); this.flow = null; this.noise(o.cx, o.cy, 2.5, 0.3);
     }
     if (t.type === 'sink') { if (!TW.water(this)) return this.toast('수도가 끊겼다', 1); this.startAct({ type: 'use', T: 1, label: '물 받는 중', done: () => { const n = this.count('bottle'); if (n) { this.take('bottle', n); const k = this.give(makeItem('water', n), true); if (k < n) this.give(makeItem('bottle', n - k), true); this.toast(`물병 ${k}개를 채웠다`); } p.water = Math.min(100, p.water + 35); this.emit('inv'); } }); this.sfx('drink'); }
-    if (t.type === 'win') { if (o.st) MV.hop(this, o); else MV.openWin(this, o); }
+    if (t.type === 'win' && !o.boards) { if (o.st) MV.hop(this, o); else MV.openWin(this, o); }
     if (t.type === 'fence') MV.hop(this, o);
     if (t.type === 'bed') this.trySleep(o);
   }
   /** 물건을 보관할 수 있는 상자인가 (시체·사건 상자는 사라지므로 제외) */
   canStash(c) { return this.world.containers.includes(c); }
-  stash(c, it) { const d = ITEMS[it.id], used = c.items.reduce((s, i) => s + ITEMS[i.id].w * i.n, 0), n = Math.min(it.n, Math.floor((LP.STASH_CAP - used) / d.w + 1e-6)); if (!this.canStash(c)) return; if (n < 1) return this.toast('이 상자에는 더 넣을 수 없다', 1); const p = this.p, have = stackable(it.id) && c.items.find((i) => i.id === it.id); if (have) have.n += n; else c.items.push({ ...it, n }); it.n -= n; if (it.n <= 0) { if (p.weapon === it) p.weapon = null; p.inv.splice(p.inv.indexOf(it), 1); } this.sfx('cloth'); this.emit('inv'); }
+  stash(c, it) { const d = ITEMS[it.id], used = c.items.reduce((s, i) => s + ITEMS[i.id].w * i.n, 0), n = Math.min(it.n, Math.floor((LP.STASH_CAP - used) / d.w + 1e-6)); if (!this.canStash(c)) return; if (n < 1) return this.toast('이 상자에는 더 넣을 수 없다', 1); const p = this.p, have = stackable(it.id) && c.items.find((i) => i.id === it.id); if (have) FD.join(have, it, n); else c.items.push({ ...it, n }); it.n -= n; if (it.n <= 0) { if (p.weapon === it) p.weapon = null; p.inv.splice(p.inv.indexOf(it), 1); } this.sfx('cloth'); this.emit('inv'); }
   barricadeDoor() {
     const p = this.p; let best = null, bd = 1.35;
     for (const d of this.world.doors) if (!d.broken && !d.open) { const q = Math.hypot(d.cx - p.x, d.cy - p.y); if (q < bd) { bd = q; best = d; } }
+    for (const d of this.world.wins) if (d.st !== 1) { const q = Math.hypot(d.cx - p.x, d.cy - p.y); if (q < bd) { bd = q; best = d; } }
     return best;
   }
   canBarricade() { const d = this.barricadeDoor(); return d && d.boards < 4 && this.count('plank') >= 1 && this.count('nail') >= 2 ? d : null; }
   barricade() {
-    const d = this.barricadeDoor(); if (!d) return this.toast('닫힌 문 앞에서만 칠 수 있다', 1); if (d.boards >= 4) return this.toast('더 칠 자리가 없다');
+    const d = this.barricadeDoor(); if (!d) return this.toast('닫힌 문이나 창문 앞에서만 칠 수 있다', 1); if (d.boards >= 4) return this.toast('더 칠 자리가 없다');
     if (this.count('plank') < 1 || this.count('nail') < 2) return this.toast('판자 1개와 못 2개가 필요하다', 1);
     const T = this.count('hammer') ? 1.1 : 2; let k = 0;
-    this.startAct({ type: 'board', target: d, T, label: '판자 박는 중', tick: (a) => { const n = Math.floor(a.t / 0.45); if (n > k) { k = n; this.sfx('hammer', d.cx, d.cy); this.noise(d.cx, d.cy, NOISE.hammer, 0.5); } }, done: () => { if (d.open || d.broken || d.boards >= 4 || this.count('plank') < 1 || this.count('nail') < 2) return; this.take('plank'); this.take('nail', 2); d.boards++; d.bhp += BOARD_HP; this.stats.boards++; this.known.add('board'); this.flow = null; this.sfx('wood', d.cx, d.cy); this.toast(`바리케이드 ${d.boards}/4`); this.emit('inv'); } });
+    this.startAct({ type: 'board', target: d, T, label: '판자 박는 중', tick: (a) => { const n = Math.floor(a.t / 0.45); if (n > k) { k = n; this.sfx('hammer', d.cx, d.cy); this.noise(d.cx, d.cy, NOISE.hammer, 0.5); } }, done: () => { if (d.open || d.broken || d.st === 1 || d.boards >= 4 || this.count('plank') < 1 || this.count('nail') < 2) return; this.take('plank'); this.take('nail', 2); d.boards++; d.ch = 1; d.bhp += BOARD_HP; this.stats.boards++; this.known.add('board'); this.flow = null; this.sfx('wood', d.cx, d.cy); this.toast(`바리케이드 ${d.boards}/4`); this.emit('inv'); } });
   }
   /** 가장 바깥 판자의 파손 단계 0~3 */
   boardStage(d) { if (!d.boards) return 0; const top = d.bhp - (d.boards - 1) * BOARD_HP; return clamp(Math.floor((1 - top / BOARD_HP) * 4), 0, 3); }
@@ -332,7 +337,7 @@ export class Game {
     this.parts = this.parts.filter((q) => { if (q.t >= q.T) return false; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= q.g * dt; if (q.z < 0.03 && q.g > 0) { if (q.blood) this.blood(q.x, q.y, 0.14); return false; } return true; });
     if (this.muzzle && (this.muzzle.t -= dt) <= 0) this.muzzle = null; for (const f of this.world.fires) if (this.near(f, 18) && this.r() < dt * 9) { this.part(f.x + this.r.range(-0.12, 0.12), f.y + this.r.range(-0.12, 0.12), 0.85, { c: [1, 0.45, 0.1], v: 0.12, s: 0.22, T: 0.5, g: -2.6, o: 0.75 }); if (this.r() < 0.4) this.part(f.x, f.y, 1.4, { c: [0.09, 0.09, 0.09], v: 0.15, s: 0.35, T: 2.4, g: -0.5, grow: 2.2, o: 0.35 }); }
     if (p.dead) { p.fall = Math.min(1, p.fall + dt * 1.6); this.updateZombies(dt); return; }
-    this.t += h; this.vitals(dt, h); if (p.dead) return; this.updatePlayer(dt, inp ?? IDLE); this.updateZombies(dt); this.dayFlow(h); LP.update(this, h); TW.update(this, dt, h);
+    this.t += h; this.vitals(dt, h); if (p.dead) return; this.updatePlayer(dt, inp ?? IDLE); this.updateZombies(dt); this.dayFlow(h); LP.update(this, h); TW.update(this, dt, h); HM.update(this, dt, h); FD.update(this, h);
     if (this.sleep) { if (this.threat(9) || p.hurtT > 0.5) this.wake('무언가 다가온다! 잠에서 깼다', 1); else if (this.zombies.some((z) => z.st === 'bash' && this.near(z, 12))) this.wake('문 두드리는 소리에 깼다!', 1); else if (p.fatigue <= 0) this.wake(); else if (p.food <= 0 || p.water <= 0) this.wake('배고픔과 갈증에 깼다', 1); }
   }
   vitals(dt, h) {
@@ -487,7 +492,7 @@ export class Game {
   load(s) {
     const p = this.p; Object.assign(p, s.p); WD.restore(p, s.p); MD.restore(p, s.p); if (p.bleed && s.p.bleedT === undefined) p.bleedT = BLEED_WINDOW; p.weapon = s.p.wi >= 0 ? p.inv[s.p.wi] : null; this.t = s.t; this.stats = { ...this.stats, ...s.stats }; this.goal = s.goal; this.known = new Set(s.known); this.visited = new Set(s.visited); this.hordeDay = s.hd; this.wave2 = s.w2; this.warned = s.wd; this.popDay = s.pd;
     s.box.forEach((b, i) => { if (b) Object.assign(this.world.containers[i], b[0] ? { searched: true, items: b[1], sd: b[2] ?? s.pd } : { items: b[1], re: 1 }); }); s.doors.forEach((d, i) => { const o = this.world.doors[i]; o.open = !!d[0]; o.hp = d[1]; o.boards = d[2]; o.bhp = d[3]; o.broken = !!d[4]; o.swing = d[0]; });
-    MV.loadWins(this.world, s.wn); this.drops = s.drops; for (const z of s.z) this.zombie(z[0], z[1], { a: z[2], hp: z[3], spd: z[4], v: z[5], seed: z[6], horde: !!z[7], st: z[7] ? 'horde' : 'idle', first: !!z[8], weak: !!z[9], k: z[10] || undefined, t: z[8] ? 9999 : this.r() * 4 }); this.corpses = s.corpses.map((c) => ({ ...c, t: -9, time: 1.1, name: '시체', b: -1 })); this.decals = s.decals.map(([x, y, z, a, sz]) => ({ x, y, z, a, s: sz, o: 0.95 })); this.decalVer = 1; this.world.collide(p, PR); this.inB = this.world.buildingAt(p.x, p.y); LP.restore(this, s); TW.restore(this, s);
+    MV.loadWins(this.world, s.wn); this.drops = s.drops; for (const z of s.z) this.zombie(z[0], z[1], { a: z[2], hp: z[3], spd: z[4], v: z[5], seed: z[6], horde: !!z[7], st: z[7] ? 'horde' : 'idle', first: !!z[8], weak: !!z[9], k: z[10] || undefined, t: z[8] ? 9999 : this.r() * 4 }); this.corpses = s.corpses.map((c) => ({ ...c, t: -9, time: 1.1, name: '시체', b: -1 })); this.decals = s.decals.map(([x, y, z, a, sz]) => ({ x, y, z, a, s: sz, o: 0.95 })); this.decalVer = 1; this.world.collide(p, PR); this.inB = this.world.buildingAt(p.x, p.y); LP.restore(this, s); TW.restore(this, s); if (!s.tw && this.base.rain) this.town.rw = 4; HM.place(this); FD.catchUp(this); this.world.collide(p, PR);
   }
 }
 /** 실제로 움직인 방향. 발을 어느 쪽으로 디딜지 정한다 */

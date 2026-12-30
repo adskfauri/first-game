@@ -2,6 +2,7 @@
 // 시각은 모두 시드와 날짜로만 정해진다. 그래서 긴급방송이 말한 일은 반드시 일어난다.
 import { rng, clamp } from './util.js';
 import { plan } from './longplay.js';
+import { wired } from './food.js';
 
 export const SIREN = { car: [26, 12], house: [30, 20] }; // [들리는 거리, 울리는 초]
 export const HELI = { noise: 34, height: 10, hours: 2.4 };
@@ -19,7 +20,7 @@ export function guarded(g, b) { const s = g.world.spawn; return !!b && !b.home &
 export const armed = (g, i) => i >= 0 && power(g) && !g.town.al.includes(i) && guarded(g, g.world.buildings[i]);
 
 export const water = (g) => g.t < g.town.w, power = (g) => g.t < g.town.p;
-export const initial = (seed) => ({ ...outage(seed), hd: 0, sd: 1, al: [], bd: 0, wo: 0, po: 0 });
+export const initial = (seed) => ({ ...outage(seed), hd: 0, sd: 1, al: [], bd: 0, wo: 0, po: 0, off: [], rw: 0, gf: 0, go: 0 });
 export const dump = (g) => ({ ...g.town });
 /** 전에는 4일차가 지나면 단수, 6일차가 지나면 단전이었다. 옛 저장은 그 약속을 지킨다 */
 export const restore = (g, s) => { g.town = s.tw ? { ...g.town, ...s.tw } : { ...g.town, w: 96, p: 144, hd: g.day, sd: g.day, wo: g.t >= 96 ? 1 : 0, po: g.t >= 144 ? 1 : 0 }; };
@@ -63,5 +64,5 @@ export function update(g, dt, h) {
   if (g.heli) fly(g, dt, h);
   for (const s of [...g.sirens]) { const k = Math.floor(s.t / 2.4); s.t += dt; if (k !== Math.floor(s.t / 2.4) || s.t === dt) { g.noise(s.x, s.y, s.r, 0.5, true); g.sfx(s.b === undefined ? 'alarm' : 'bellalarm', s.x, s.y, 3); if (g.sleep && g.near(s, 30)) g.wake('경보 소리에 깼다', 1); } if (s.t > s.T || s.b !== undefined && !power(g)) g.sirens.splice(g.sirens.indexOf(s), 1); }
 }
-/** 전기가 들어오는 동안 지금 있는 건물에는 등이 켜져 있다 */
-export function roomLight(g) { const b = g.world.buildings[g.inB]; if (!b || !power(g)) return null; const f = Math.sin(g.now * 31) * Math.sin(g.now * 1.7) > 0.93 ? 0.5 : 1; return { x: b.x + b.w / 2, y: b.y + b.h / 2, z: 2.35, r: Math.max(8, Math.hypot(b.w, b.h) * 0.75), f }; }
+/** 전기가 들어오는 동안 지금 있는 건물에는 등이 켜져 있다. 끈 건물과 잘 때는 어둡다 */
+export function roomLight(g) { const b = g.world.buildings[g.inB]; if (!b || g.sleep || g.town.off.includes(g.inB) || !wired(g, g.inB)) return null; const f = Math.sin(g.now * 31) * Math.sin(g.now * 1.7) > 0.93 ? 0.5 : 1; const X = g.p.x - b.x, Y = g.p.y - b.y, q = b.floors.find(([x0, y0, x1, y1]) => X >= x0 && X < x1 && Y >= y0 && Y < y1) ?? [0, 0, b.w, b.h]; return { x: b.x + (q[0] + q[2]) / 2, y: b.y + (q[1] + q[3]) / 2, z: 2.35, r: Math.max(8, Math.hypot(q[2] - q[0], q[3] - q[1]) * 0.9), f }; } // 지금 있는 방의 등

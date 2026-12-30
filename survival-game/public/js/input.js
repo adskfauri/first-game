@@ -5,7 +5,7 @@ export class Input {
     this.setTouch(this.touch);
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input')) return; if (e.code === 'Tab' || (e.code === 'Space' && this.enabled)) e.preventDefault(); if (e.repeat) return; this.setTouch(false); this.keys.add(e.code); act('any');
-      const m = { KeyE: 'interact', KeyF: 'flash', KeyI: 'bag', Tab: 'bag', KeyR: 'reload', KeyB: 'board', Space: 'shove', Escape: 'esc', KeyM: 'map', KeyH: 'body', KeyC: 'sneak', KeyQ: 'call', Digit1: 'hot0', Digit2: 'hot1', Digit3: 'hot2', Digit4: 'hot3', Digit5: 'hot4' }[e.code]; if (m && !e.ctrlKey && !e.metaKey) act(m);
+      const m = { KeyE: 'interact', KeyF: 'flash', KeyI: 'bag', Tab: 'bag', KeyR: 'reload', KeyB: 'board', Space: 'shove', Escape: 'esc', KeyM: 'map', KeyH: 'body', KeyC: 'sneak', KeyQ: 'call', KeyG: 'alt0', KeyT: 'alt1', Digit1: 'hot0', Digit2: 'hot1', Digit3: 'hot2', Digit4: 'hot3', Digit5: 'hot4' }[e.code]; if (m && !e.ctrlKey && !e.metaKey) act(m);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => this.reset());
     canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.on = true; } });

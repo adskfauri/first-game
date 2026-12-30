@@ -8,11 +8,14 @@ export const ITEMS = {
   ramen: { name: '봉지라면', kind: 'food', w: 0.2, food: 20, water: -6, icon: 'pack', c: '#a8492e', desc: '생으로 부숴 먹는다. 목이 마르다.' },
   snack: { name: '과자', kind: 'food', w: 0.1, food: 12, water: -2, sad: -6, bored: -5, icon: 'pack', c: '#8a7a3a', desc: '바스락거린다.' },
   choco: { name: '초코바', kind: 'food', w: 0.1, food: 14, stamina: 30, sad: -12, stress: -5, icon: 'bar', c: '#5b3a28', desc: '기력이 조금 돌아오고 기분이 나아진다.' },
-  apple: { name: '시든 사과', kind: 'food', w: 0.2, food: 9, water: 6, bad: 0.12, icon: 'apple', c: '#8c3b30', desc: '아직은 먹을 만하다. 가끔 상한 것도 있다.' },
+  apple: { name: '시든 사과', kind: 'food', w: 0.2, food: 9, water: 6, bad: 0.12, rot: 110, icon: 'apple', c: '#8c3b30', desc: '아직은 먹을 만하다. 가끔 상한 것도 있다.' },
   water: { name: '생수', kind: 'food', w: 0.5, water: 40, gives: 'bottle', icon: 'bottle', c: '#6d9bb0', desc: '깨끗한 물.' },
   soda: { name: '탄산음료', kind: 'food', w: 0.4, water: 22, food: 5, sad: -5, icon: 'soda', c: '#8f3b34', desc: '미지근하다.' },
   energy: { name: '에너지 음료', kind: 'food', w: 0.3, water: 12, fatigue: -22, stamina: 60, icon: 'soda', c: '#4c7a53', desc: '잠시 피로를 잊는다.' },
-  potato: { name: '감자', kind: 'food', w: 0.2, food: 16, water: 2, icon: 'apple', c: '#8f7448', desc: '텃밭에서 거뒀다.' },
+  potato: { name: '감자', kind: 'food', w: 0.2, food: 16, water: 2, rot: 260, icon: 'apple', c: '#8f7448', desc: '텃밭에서 거뒀다.' },
+  bread: { name: '식빵', kind: 'food', w: 0.3, food: 24, water: -3, rot: 72, icon: 'bread', c: '#b08a52', desc: '사흘이면 곰팡이가 핀다.' },
+  meat: { name: '생고기', kind: 'food', w: 0.4, food: 18, rot: 30, raw: 0.6, icon: 'meat', c: '#a34a42', desc: '날로 먹으면 탈이 난다. 하루면 상한다.' },
+  egg: { name: '달걀', kind: 'food', w: 0.1, food: 9, rot: 160, raw: 0.25, icon: 'egg', c: '#d8c3a0', desc: '날로도 먹지만 익히는 편이 낫다.' },
   part: { name: '무전기 부품', kind: 'mat', w: 0.2, icon: 'battery', c: '#57646b', desc: '세 개를 모으면 무전기를 고칠 수 있다.' },
   bottle: { name: '빈 물병', kind: 'mat', w: 0.1, icon: 'bottle', c: '#8b9296', desc: '싱크대에서 채울 수 있다.' },
 
@@ -39,6 +42,8 @@ export const ITEMS = {
 
   plank: { name: '판자', kind: 'mat', w: 1.2, icon: 'plank', c: '#8a6b45', desc: '문을 막는 데 쓴다. (못 2개 필요)' },
   nail: { name: '못', kind: 'mat', w: 0.01, icon: 'nail', c: '#8c9397', desc: '판자를 고정한다.' },
+  genset: { name: '휴대 발전기', kind: 'mat', w: 11, icon: 'genset', c: '#a5522e', desc: '아주 무겁다. 우리 집에 설치하면 전기를 만든다 (제작 탭).' },
+  fuel: { name: '휘발유 통', kind: 'mat', w: 3, icon: 'fuel', c: '#9c3a2c', desc: '발전기를 10시간 돌린다.' },
   tape: { name: '덕트 테이프', kind: 'mat', w: 0.2, icon: 'tape', c: '#777d80', desc: '무엇이든 고친다.' },
   stick: { name: '긴 막대', kind: 'mat', w: 0.6, icon: 'stick', c: '#6e5a3e', desc: '빗자루 자루나 나뭇가지.' },
   flashlight: { name: '손전등', kind: 'tool', w: 0.3, icon: 'torch', c: '#4a4f54', desc: 'F 또는 손전등 버튼으로 켠다. 밤에는 좀비 눈에도 띈다.' },
@@ -71,21 +76,21 @@ export const RECIPES = [
 // [아이템, 가중치, 최소, 최대]
 const T = {
   kitchen: [['tuna', 5, 1, 2], ['spam', 3, 1, 1], ['corn', 4, 1, 2], ['ramen', 6, 1, 3], ['snack', 3, 1, 2], ['knife', 3, 1, 1], ['bottle', 2, 1, 1], ['water', 3, 1, 1], ['cloth', 2, 1, 2]],
-  fridge: [['water', 6, 1, 2], ['soda', 5, 1, 2], ['apple', 5, 1, 3], ['spam', 2, 1, 1], ['energy', 1, 1, 1]],
+  fridge: [['bread', 3, 1, 1], ['meat', 3, 1, 2], ['egg', 4, 2, 4], ['water', 6, 1, 2], ['soda', 5, 1, 2], ['apple', 5, 1, 3], ['spam', 2, 1, 1], ['energy', 1, 1, 1]],
   clothes: [['cloth', 10, 1, 4], ['backpack', 2.2, 1, 1], ['jumper', 2.4, 1, 1], ['leather', 0.7, 1, 1], ['pants', 2.4, 1, 1], ['scarf', 1.5, 1, 1], ['gloves', 0.8, 1, 1], ['bat', 1.4, 1, 1], ['battery', 1, 1, 1], ['stick', 2, 1, 1]],
   drawer: [['battery', 4, 1, 1], ['cloth', 4, 1, 2], ['pills', 2, 1, 1], ['tape', 2, 1, 1], ['choco', 2, 1, 2], ['nail', 3, 2, 6], ['comic', 2, 1, 1], ['ammo9', 0.4, 2, 5]],
   bath: [['bandage', 4, 1, 2], ['pills', 4, 1, 1], ['antiseptic', 3, 1, 1], ['cloth', 4, 1, 2], ['towel', 2.5, 1, 1], ['antibiotic', 0.5, 1, 1]],
   living: [['snack', 3, 1, 2], ['battery', 3, 1, 1], ['choco', 2, 1, 1], ['tape', 1, 1, 1], ['bat', 0.8, 1, 1], ['comic', 3, 1, 1], ['radio', 1, 1, 1], ['cloth', 2, 1, 1]],
-  store: [['ramen', 6, 1, 4], ['tuna', 5, 1, 3], ['spam', 4, 1, 2], ['corn', 4, 1, 3], ['snack', 6, 1, 4], ['choco', 5, 1, 3], ['battery', 1.5, 1, 2]],
+  store: [['bread', 3, 1, 2], ['ramen', 6, 1, 4], ['tuna', 5, 1, 3], ['spam', 4, 1, 2], ['corn', 4, 1, 3], ['snack', 6, 1, 4], ['choco', 5, 1, 3], ['battery', 1.5, 1, 2]],
   cooler: [['water', 8, 1, 3], ['soda', 6, 1, 3], ['energy', 3, 1, 2]],
   register: [['choco', 3, 1, 2], ['battery', 4, 1, 2], ['bat', 1, 1, 1], ['pills', 1, 1, 1]],
   pharmacy: [['bandage', 7, 1, 3], ['sterile', 2, 1, 2], ['antiseptic', 6, 1, 2], ['pills', 7, 1, 2], ['antibiotic', 4, 1, 2], ['medkit', 1.6, 1, 1]],
   police: [['ammo9', 6, 4, 10], ['vest', 1.6, 1, 1], ['baton', 4, 1, 1], ['battery', 3, 1, 2], ['bandage', 2, 1, 1], ['energy', 2, 1, 1]],
   armory: [['pistol', 5, 1, 1], ['shotgun', 2.6, 1, 1], ['ammo9', 7, 8, 18], ['shell', 5, 4, 10], ['baton', 2, 1, 1]],
-  hardware: [['nail', 9, 6, 16], ['gloves', 3, 1, 1], ['pants', 1.5, 1, 1], ['tape', 4, 1, 2], ['hammer', 3, 1, 1], ['crowbar', 2, 1, 1], ['axe', 1.5, 1, 1], ['battery', 2, 1, 2], ['stick', 3, 1, 2]],
+  hardware: [['genset', 0.8, 1, 1], ['fuel', 2, 1, 1], ['nail', 9, 6, 16], ['gloves', 3, 1, 1], ['pants', 1.5, 1, 1], ['tape', 4, 1, 2], ['hammer', 3, 1, 1], ['crowbar', 2, 1, 1], ['axe', 1.5, 1, 1], ['battery', 2, 1, 2], ['stick', 3, 1, 2]],
   lumber: [['plank', 10, 2, 5], ['nail', 3, 4, 10], ['stick', 3, 1, 3]],
   crate: [['plank', 5, 1, 3], ['nail', 4, 4, 10], ['tape', 2, 1, 1], ['corn', 2, 1, 4], ['water', 2, 1, 3], ['crowbar', 0.8, 1, 1], ['cloth', 2, 1, 3], ['hikebag', 0.5, 1, 1]],
-  car: [['water', 3, 1, 1], ['cloth', 3, 1, 2], ['crowbar', 1.4, 1, 1], ['tape', 2, 1, 1], ['battery', 2, 1, 1], ['snack', 2, 1, 1], ['medkit', 0.5, 1, 1], ['hikebag', 0.8, 1, 1], ['bat', 0.8, 1, 1], ['helmet', 0.9, 1, 1], ['gloves', 0.8, 1, 1]],
+  car: [['fuel', 1.8, 1, 1], ['water', 3, 1, 1], ['cloth', 3, 1, 2], ['crowbar', 1.4, 1, 1], ['tape', 2, 1, 1], ['battery', 2, 1, 1], ['snack', 2, 1, 1], ['medkit', 0.5, 1, 1], ['hikebag', 0.8, 1, 1], ['bat', 0.8, 1, 1], ['helmet', 0.9, 1, 1], ['gloves', 0.8, 1, 1]],
   trash: [['bottle', 4, 1, 2], ['cloth', 3, 1, 1], ['stick', 4, 1, 1], ['snack', 1, 1, 1], ['nail', 1, 1, 3]],
   camp: [['hikebag', 4, 1, 1], ['corn', 4, 1, 3], ['water', 4, 1, 2], ['axe', 2, 1, 1], ['battery', 2, 1, 1], ['shell', 1, 2, 5]],
   zombie: [['cloth', 5, 1, 2], ['jumper', 0.4, 1, 1], ['pants', 0.4, 1, 1], ['battery', 1, 1, 1], ['choco', 2, 1, 1], ['pills', 0.8, 1, 1], ['water', 1, 1, 1], ['knife', 0.5, 1, 1], ['nail', 1, 1, 4]],
@@ -114,6 +119,7 @@ export function makeItem(id, n = 1, r = Math.random) {
   const d = ITEMS[id], it = { id, n: stackable(id) ? n : 1 };
   if (d.kind === 'melee') it.dur = Math.ceil(d.dur * (0.55 + 0.45 * r()));
   if (d.kind === 'wear') it.dur = Math.ceil(d.dur * (0.6 + 0.4 * r()));
+  if (d.rot) it.a = 0;
   if (d.kind === 'gun') it.mag = Math.floor(r() * (d.mag + 1));
   return it;
 }
@@ -122,6 +128,11 @@ export function makeItem(id, n = 1, r = Math.random) {
 const I = {
   book: '<path d="M5 4l12-1.500 2 17L7 21z" fill="{c}"/><path d="M7 21l-2-17 1.500-.2 2 17z" fill="#0005"/><path d="M9.500 7l6-.8.4 4-6 .8zM10.300 14l5.500-.7" stroke="#fff6" stroke-width="1.300" fill="#fff2"/>',
   radio: '<rect x="3" y="8" width="18" height="12" rx="1.500" fill="{c}"/><circle cx="8.500" cy="14" r="3.600" fill="#0007"/><path d="M14 11.500h5M14 14h5" stroke="#e6d9a8" stroke-width="1.300"/><circle cx="15.500" cy="17" r="1.100" fill="#ddd"/><path d="M6 8L16 2.500" stroke="#aaa" stroke-width="1.300"/>',
+  genset: '<path d="M3 8h18v11H3z" fill="{c}"/><path d="M2 6h20v2H2zM4 19h3v2H4zM17 19h3v2h-3z" fill="#555c60"/><circle cx="9" cy="13.500" r="3.500" fill="#0007"/><path d="M15 11h4M15 13.500h4M15 16h4" stroke="#0008" stroke-width="1.300"/>',
+  fuel: '<path d="M5 7l3-3h11v17H5z" fill="{c}"/><path d="M10 6h6v2h-6z" fill="#0006"/><path d="M8 11l8 7M16 11l-8 7" stroke="#0005" stroke-width="1.600"/><path d="M4 4l3 1-2 3z" fill="#888"/>',
+  bread: '<path d="M4 9c-1-4 4-5 8-5s9 1 8 5l-1 2v8H5v-8z" fill="{c}"/><path d="M6.500 10c-1-3 3-3.800 5.500-3.800s6.500.8 5.500 3.800l-.7 1v6.200H7.200V11z" fill="#e2cb9b"/>',
+  meat: '<path d="M4 12c0-5 6-8 11-7s7 5 4 9-6 6-10 6-5-4-5-8z" fill="{c}"/><path d="M6 12c1-4 5-6 9-5s4 4 2 6M9 17c3 1 6-1 8-3" stroke="#e6c0b0" stroke-width="1.600" fill="none"/><circle cx="9.500" cy="12.500" r="1.900" fill="#e8dcc8"/>',
+  egg: '<path d="M12 3c4 0 7 6 7 10.500S16 21 12 21s-7-3-7-7.500S8 3 12 3z" fill="{c}"/><path d="M9 7c-1.500 2-2 4-2 6" stroke="#fff7" stroke-width="1.500" fill="none"/>',
   can: '<ellipse cx="12" cy="6" rx="6" ry="2.2" fill="#aab0b2"/><path d="M6 6v12c0 1.3 2.7 2.3 6 2.3s6-1 6-2.3V6c0 1.2-2.7 2.2-6 2.2S6 7.2 6 6z" fill="{c}"/><path d="M6 11c2 1.5 10 1.5 12 0v4c-2 1.5-10 1.5-12 0z" fill="#0004"/>',
   pack: '<path d="M6 4l12 1-1 15-11-1z" fill="{c}"/><path d="M6 4l12 1v2L6 6zM6 17l11 1v2L6 19z" fill="#fff3"/><path d="M8 9l7 1-1 5-6-1z" fill="#0005"/>',
   bar: '<path d="M3 14L17 5l4 5L7 19z" fill="{c}"/><path d="M3 14l4-2.5 4 5L7 19z" fill="#b9a16d"/>',

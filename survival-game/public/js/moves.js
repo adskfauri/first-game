@@ -56,5 +56,5 @@ export function shotWins(g, x, y, dx, dy, l) { for (const w of g.world.wins) { i
 /** 무리를 원하는 쪽으로 끌거나, 한둘씩 떼어 낼 때 쓴다. 은신 중에는 속삭여 가까운 놈만 부른다 */
 export function call(g) { const p = g.p; if (p.dead || g.sleep || (p.callCd ?? 0) > g.now) return; p.callCd = g.now + 1.2; g.sfx(p.sneak ? 'hey' : 'shout'); g.noise(p.x, p.y, p.sneak ? CALL.soft : CALL.loud, 0.7); if (!g.known.has('call')) { g.known.add('call'); g.toast('링 안의 놈들이 다가온다. 은신 중에 부르면 가까운 놈만 온다'); } }
 
-export const dumpWins = (w) => w.wins.filter((v) => v.ch).map((v) => [v.i, v.st, v.boards, Math.round(v.bhp), Math.round(v.hp), v.cur ? 1 : 0]);
-export function loadWins(w, L) { for (const [i, st, boards, bhp, hp, cur] of L ?? []) if (w.wins[i]) Object.assign(w.wins[i], { st, boards, bhp, hp, cur: !!cur, ch: 1 }); }
+export const dumpWins = (w) => w.wins.filter((v) => v.ch).map((v) => [v.i, v.st, v.boards, Math.round(v.bhp), Math.round(v.hp), v.cur]);
+export function loadWins(w, L) { for (const [i, st, boards, bhp, hp, cur] of L ?? []) if (w.wins[i]) Object.assign(w.wins[i], { st, boards, bhp, hp, cur, ch: 1 }); }

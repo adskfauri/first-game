@@ -2,7 +2,7 @@
 import { HELI } from './town.js';
 import { clamp, lerp, smooth, perspective, ortho, lookAt, mul, invert, trs, xf, ident, rng } from './util.js';
 import { buildHuman, pose, handMatrix, NB } from './human.js';
-import { buildWorldMeshes, doorMesh, boardMesh, paneMesh, heliMesh, rotorMesh, itemMesh, HELD, STRIDE } from './mesh.js';
+import { buildWorldMeshes, doorMesh, boardMesh, paneMesh, heliMesh, rotorMesh, curtainMesh, rainMesh, genMesh, itemMesh, HELD, STRIDE } from './mesh.js';
 import { VS_WORLD, VS_SKIN, VS_FLAT, VS_POST, FS_DEPTH, FS_MAIN, FS_FLAT, FS_POST, FS_BRIGHT, FS_AO, VS_LIGHT, FS_LIGHT } from './shaders.js';
 import { FS_BAKE, FS_NORMAL, LAYERS, groundMap } from './materials.js';
 
@@ -122,7 +122,7 @@ export class Renderer {
     this.gmap = this.groundTex(world); await wait(); const m = buildWorldMeshes(world); progress(0.85); await wait();
     this.ground = this.staticVao(m.ground.v); this.chunks = m.chunks.map((c) => ({ x: c.x, y: c.y, ...this.staticVao(c.m.v), grass: this.staticVao(c.g.v) }));
     this.bmesh = m.buildings.map((b) => ({ walls: this.staticVao(b.walls.v), inside: this.staticVao(b.inside.v), roof: this.staticVao(b.roof.v) }));
-    this.door = this.staticVao(doorMesh().v); this.board = this.staticVao(boardMesh().v); this.heli = this.staticVao(heliMesh().v); this.rotor = this.staticVao(rotorMesh().v); this.panes = [0, 1].map((k) => [0, 1, 2].map((st) => this.staticVao(paneMesh(k, st).v))); this.items = { pack: this.staticVao(itemMesh('pack').v) }; for (const id of HELD) this.items[id] = this.staticVao(itemMesh(id).v);
+    this.door = this.staticVao(doorMesh().v); this.board = this.staticVao(boardMesh().v); this.heli = this.staticVao(heliMesh().v); this.rotor = this.staticVao(rotorMesh().v); this.site = { rain: this.staticVao(rainMesh().v), gen: this.staticVao(genMesh().v) }; this.curt = [0, 1].map((k) => [0, 1].map((s) => this.staticVao(curtainMesh(k, s).v))); this.panes = [0, 1].map((k) => [0, 1, 2].map((st) => this.staticVao(paneMesh(k, st).v))); this.items = { pack: this.staticVao(itemMesh('pack').v) }; for (const id of HELD) this.items[id] = this.staticVao(itemMesh(id).v);
     progress(1);
   }
   /** 불러오는 동안 모든 물건을 한 번씩 그려 둔다. 처음 보는 건물·무기·불빛에서 드라이버가 준비하느라 멈칫하지 않게 한다 */
@@ -195,7 +195,10 @@ export class Renderer {
     for (const w of g.world.wins) {
       if (!near(w.cx, w.cy, R + 1)) continue; w.shake = Math.max(0, w.shake - dt * 4); const v = w.d === 'v', j = w.shake ? Math.sin(g.now * 70) * w.shake * 0.04 : 0, base = v ? Math.PI / 2 : 0;
       models.push({ m: this.panes[w.sill < 0.9 ? 1 : 0][w.st], mat: trs(w.x + (v ? j : 0), w.y + (v ? 0 : j), 0, 0, 0, base), b: w.b, indoor: 0.4 });
+      if (w.cur) { const f = v ? inB(w.x - 0.5, w.cy) === w.b : inB(w.cx, w.y + 0.5) === w.b; models.push({ m: this.curt[w.sill < 0.9 ? 1 : 0][w.cur - 1], mat: trs(w.x + (v || f ? 0 : 1), w.y + (v && !f ? 1 : 0), 0, 0, 0, base + (f ? 0 : Math.PI)), b: w.b, indoor: 0.6 }); }
+      for (let i = 0; i < w.boards; i++) { const s = (w.sill < 0.9 ? [0.9, 1.5, 1.95, 1.2] : [1.15, 1.6, 1.85, 1.38])[i], crack = i === w.boards - 1 ? g.boardStage(w) / 3 : 0; for (const o of [-0.075, 0.075]) models.push({ m: this.board, mat: trs(w.cx + (v ? o + j : 0), w.cy + (v ? 0 : o + j), s, 0, [0.07, -0.1, 0.05, 0.16][i], base), b: w.b, crack, indoor: 0.5, hit: w.shake * 0.12 }); }
     }
+    for (const s of Object.values(g.sites)) if (near(s.x, s.y, R)) { const j = s.k === 'gen' && g.town.go ? Math.sin(g.now * 60) * 0.006 : 0; models.push({ m: this.site[s.k], mat: trs(s.x + j, s.y, j, 0, 0, s.a), hit: 0 }); }
     if (g.heli && (all || near(g.heli.x, g.heli.y, R + 8))) { const q = g.heli, z = HELI.height; models.push({ m: this.heli, mat: trs(q.x, q.y, z, 0, 0.12, q.a), hit: 0 }, { m: this.rotor, mat: trs(q.x, q.y, z, 0, 0, g.now * 23), hit: 0 }); }
     return { chars, models };
   }
