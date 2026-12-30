@@ -59,7 +59,7 @@ export function objective(g) {
     const q = g.quest, d = QUEST[q.t], [a, n] = q.skip ? [0, 1] : d.prog(g, q);
     if (q.skip) { g.quest = null; g.questN++; continue; }
     if (a < n) { let to = d.to?.(g, q) ?? null; if (to && to.i !== undefined && g.inB === to.i) to = null; return { text: d.text(q, g) + (n > 1 ? ` ${Math.max(0, a)}/${n}` : ''), to: to ? { x: to.x + to.w / 2, y: to.y + to.h / 2 } : null }; }
-    d.end?.(g, q); g.quest = null; g.questN++; g.points++; g.stats.quests = (g.stats.quests ?? 0) + 1; g.toast('목표 달성 — 노하우 1점 (가방 → 목표)'); g.sfx('craft'); g.emit('goal');
+    d.end?.(g, q); g.quest = null; g.questN++; g.points++; g.p.sad = Math.max(0, g.p.sad - 20); g.stats.quests = (g.stats.quests ?? 0) + 1; g.toast('목표 달성 — 노하우 1점 (가방 → 목표)'); g.sfx('craft'); g.emit('goal');
   }
   return { text: '버틸 수 있는 만큼 버텨라', to: null };
 }

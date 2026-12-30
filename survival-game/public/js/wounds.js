@@ -85,7 +85,7 @@ export function symptoms(g) { const p = g.p, s = Math.min(3, stage(g)); return {
 const worst = (L) => L.sort((a, b) => b.b - a.b || b.inf - a.inf || b.dirt - a.dirt || KIND[b.k].bleed - KIND[a.k].bleed)[0];
 /** 이 약을 쓸 상처. 급한 것부터 고른다 */
 export const target = (p, id) => worst(p.wounds.filter(BAND[id] ? needBand : needClean));
-export function useful(g, id) { const p = g.p, d = ITEMS[id]; if (BAND[id] || id === 'antiseptic') return !!target(p, id); if (id === 'antibiotic') { const s = symptoms(g); return p.infect > 0 || s.queasy > 0 || s.fever > 0; } return p.hp < 100 || (d.all && p.wounds.length > 0); }
+export function useful(g, id) { const p = g.p, d = ITEMS[id]; if (BAND[id] || id === 'antiseptic') return !!target(p, id); if (id === 'antibiotic') { const s = symptoms(g); return p.infect > 0 || s.queasy > 0 || s.fever > 0; } return p.hp < 100 || (d.all && p.wounds.length > 0) || (!!d.numb && ((p.wounds.length > 0 && p.numb < 1) || p.panic > 30)); }
 /** 약의 효과. 항생제는 상처 감염만 고치고 바이러스에는 듣지 않는다 */
 export function apply(g, id, w) {
   const p = g.p, wrap = (v, b) => { v.b = 0; v.band = b; v.dirt = 0; if (b === 'sterile') v.clean = Math.max(v.clean, CLEAN); }, wash = (v) => { v.clean = CLEAN; v.inf = Math.max(0, v.inf - 25); };

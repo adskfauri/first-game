@@ -4,6 +4,7 @@ import { World, W, H } from './world.js';
 import { HIT } from './human.js';
 import * as LP from './longplay.js';
 import * as WD from './wounds.js';
+import * as MD from './moods.js';
 import { ITEMS, FIST, RECIPES, rollLoot, makeItem, stackable } from './items.js';
 
 export const HOUR = 36;           // 게임 1시간 = 36초
@@ -16,7 +17,7 @@ export const BASE_CAP = 14, BASE_SLOTS = 14;
 export const BOARD_HP = 200;
 
 const newPlayer = (s) => ({
-  x: s.x, y: s.y, a: Math.PI / 4, vx: 0, vy: 0, kx: 0, ky: 0, speed: 0, phase: 0, gait: 3.3, mx: 0, my: 0, go: 0, av: 0, leanF: 0, leanS: 0, twist: 0, look: 0, turn: 0, turnK: 0, stance: 0, atkQ: 0, held: false, hp: 100, food: 78, water: 70, stam: 100, fatigue: 12, bleed: 0, bleedT: 0, infect: 0, wounds: [], wear: {}, virus: null, sick: 0, stink: 0,
+  x: s.x, y: s.y, a: Math.PI / 4, vx: 0, vy: 0, kx: 0, ky: 0, speed: 0, phase: 0, gait: 3.3, mx: 0, my: 0, go: 0, av: 0, leanF: 0, leanS: 0, twist: 0, look: 0, turn: 0, turnK: 0, stance: 0, atkQ: 0, held: false, hp: 100, food: 78, water: 70, stam: 100, fatigue: 12, bleed: 0, bleedT: 0, infect: 0, wounds: [], wear: {}, virus: null, sick: 0, stink: 0, ...MD.fresh(),
   inv: [], bag: null, weapon: null, hot: [null, null, null, null, null], flash: false, batt: 70, crouchA: 0, sneak: false, swing: null, reload: 0, recoil: 0, gunCd: 0, shoveT: 0, shoveCd: 0, hurtT: 0, inv0: 0, grab: null, struggle: 0, act: null, aiming: false, winded: false, dead: false, fall: 0,
 });
 
@@ -92,6 +93,7 @@ export class Game {
     const p = this.p, d = ITEMS[it.id]; if (p.dead || this.sleep) return;
     if (d.kind === 'melee' || d.kind === 'gun') return this.equip(it);
     if (d.kind === 'wear') return WD.wear(this, it);
+    if (d.kind === 'fun') { const one = d.once; return this.startAct({ type: 'use', T: d.time, label: d.doing, done: () => { if (!p.inv.includes(it)) return; if (one) this.take(it.id); MD.cheer(p, d); this.toast(d.done); this.emit('inv'); } }); }
     if (it.id === 'flashlight') return this.toggleFlash();
     if (it.id === 'battery') { if (p.batt > 95) return this.toast('손전등 배터리가 충분하다'); this.take('battery'); p.batt = Math.min(100, p.batt + d.charge); this.sfx('click'); return this.toast(`배터리 ${Math.round(p.batt)}%`); }
     if (d.kind === 'food' || d.kind === 'med') {
@@ -112,7 +114,7 @@ export class Game {
     const p = this.p, d = ITEMS[id]; if (!this.take(id)) return;
     p.food = clamp(p.food + (d.food ?? 0), 0, 100); p.water = clamp(p.water + (d.water ?? 0), 0, 100); p.stam = clamp(p.stam + (d.stamina ?? 0), 0, 100); p.fatigue = clamp(p.fatigue + (d.fatigue ?? 0), 0, 100); p.hp = clamp(p.hp + (d.heal ?? 0) * (1 + 0.1 * LP.perk(this, 'heal')), 0, 100); if (d.kind !== 'food') WD.apply(this, id, w); if (d.bad && this.r() < d.bad) { p.sick = Math.max(p.sick, 3); this.toast('맛이 이상하다. 속이 메스껍다', 1); }
     if (d.gives) this.give(makeItem(d.gives), true);
-    this.known.add('use'); this.toast(`${d.name} 사용`); this.emit('inv');
+    MD.cheer(p, d); this.known.add('use'); this.toast(`${d.name} 사용`); this.emit('inv');
   }
   toggleFlash() { const p = this.p; if (!this.count('flashlight')) return this.toast('손전등이 없다', 1); if (!p.flash && p.batt <= 0) return this.toast('배터리가 다 됐다', 1); p.flash = !p.flash; this.known.add('flash'); this.sfx('click'); }
 
@@ -120,7 +122,7 @@ export class Game {
   canCraft(rc) { return Object.entries(rc.need).every(([k, n]) => this.count(k) >= n) && (rc.out || this.p.weapon?.dur !== undefined); }
   craft(rc) { if (!this.canCraft(rc)) return this.toast('재료가 부족하다', 1); this.startAct({ type: 'craft', T: rc.time, label: '만드는 중', done: () => { if (!this.canCraft(rc)) return; const w = this.p.weapon; for (const [k, n] of Object.entries(rc.need)) this.take(k, n); if (rc.out) { const it = makeItem(rc.out, rc.n, () => 1); if (!this.give(it, true)) this.drops.push({ x: this.p.x, y: this.p.y, it }); this.toast(`${ITEMS[rc.out].name} 완성`); } else if (w) { w.dur = Math.min(ITEMS[w.id].dur, w.dur + Math.ceil(ITEMS[w.id].dur * 0.5)); this.toast('무기를 손봤다'); } this.stats.crafted++; this.known.add('craft'); this.sfx('craft'); this.emit('inv'); } }); this.sfx('search'); }
 
-  startAct(a) { const p = this.p; if (p.dead || p.act?.type === a.type && p.act.label === a.label && p.act.target === a.target) return; p.act = { t: 0, ...a, T: a.T * (['use', 'pry'].includes(a.type) ? 1 : 1 - 0.08 * LP.perk(this, 'hand')) }; p.swing = null; }
+  startAct(a) { const p = this.p; if (p.dead || p.act?.type === a.type && p.act.label === a.label && p.act.target === a.target) return; p.act = { t: 0, ...a, T: a.T * (['use', 'pry'].includes(a.type) ? 1 : 1 - 0.08 * LP.perk(this, 'hand')) * MD.mods(this).act }; p.swing = null; }
   cancelAct() { if (this.p.act) { this.p.act = null; this.emit('act'); } }
 
   // ── 상호작용 ──
@@ -208,7 +210,7 @@ export class Game {
     if (p.grab) return this.shove();
     if (d.kind === 'gun') return this.shoot(d);
     if (p.stam < 5) { if (!p.winded) this.toast('숨이 차서 휘두를 힘이 없다', 1); p.winded = true; return; }
-    p.stam -= d.stam * (1 - 0.07 * LP.perk(this, 'lung')); p.swing = { t: 0, T: d.time * (p.stam < 25 ? 1.3 : 1), hit: false, d, gone: false }; p.act = null;
+    p.stam -= d.stam * (1 - 0.07 * LP.perk(this, 'lung')); p.swing = { t: 0, T: d.time * MD.mods(this).swing, hit: false, d, gone: false }; p.act = null;
   }
   melee(d) {
     const p = this.p, list = [];
@@ -220,11 +222,11 @@ export class Game {
       // 헛치면 무게에 끌려 한 걸음 쏠리고 자세를 되찾는 데 더 걸린다
       p.swing && (p.swing.T += d.two ? 0.22 : 0.12); p.stam = Math.max(0, p.stam - 2); p.kx += Math.cos(p.a) * 1.3; p.ky += Math.sin(p.a) * 1.3; this.stats.miss = (this.stats.miss ?? 0) + 1; return;
     }
-    this.noise(p.x, p.y, NOISE.melee, 0.35);
+    this.noise(p.x, p.y, NOISE.melee, 0.35); const M = MD.mods(this);
     for (let i = 0; i < n; i++) {
       const [q, z] = list[i], sneak = z.st === 'idle' || z.st === 'wander', stab = d.style === 'stab';
       // 거리 감각: 무기 끝에 걸리면 스치고, 긴 무기는 너무 붙으면 힘이 실리지 않는다. 지치면 자주 빗맞는다
-      const graze = q > d.reach * 0.9 + ZR * 0.6 || p.stam < 25 && this.r() < 0.3, close = d.two && q < 0.62, down = z.down > 0, crit = !graze && this.r() < 0.12, k = graze ? 0.4 : close ? 0.6 : 1; let dmg = k * (down ? 1.4 : 1) * d.dmg * (1 + 0.07 * LP.perk(this, 'arm')) * this.r.range(0.85, 1.15) * (p.stam < 25 ? 0.7 : 1) * (sneak ? 2.1 : 1) * (crit ? 1.7 : 1) * (i ? 0.7 : 1);
+      const graze = q > d.reach * 0.9 + ZR * 0.6 || this.r() < M.miss, close = d.two && q < 0.62, down = z.down > 0, crit = !graze && this.r() < 0.12, k = graze ? 0.4 : close ? 0.6 : 1; let dmg = k * (down ? 1.4 : 1) * d.dmg * (1 + 0.07 * LP.perk(this, 'arm')) * this.r.range(0.85, 1.15) * M.dmg * (sneak ? 2.1 : 1) * (crit ? 1.7 : 1) * (i ? 0.7 : 1);
       z.hs = stab ? (this.r() < 0.5 ? 1 : -1) : 1; this.hurtZombie(z, dmg, p.a + (stab || d.style === 'over' ? 0 : 0.35), d.kb * k * (crit ? 1.3 : 1), graze ? 0.35 : 0.5 + d.kb * 0.07); this.sfx(graze ? 'punch' : d.dmg > 50 ? 'hitheavy' : d === FIST ? 'punch' : 'hit', z.x, z.y);
       if (!graze && z.hp > 0 && this.r() < (crit ? 0.75 : d.two && !stab ? 0.24 : 0.07) * (close ? 0.5 : 1)) this.knock(z);
       if (crit || sneak) this.emit('crit', z);
@@ -238,7 +240,7 @@ export class Game {
     w.mag--; this.stats.shots++; p.gunCd = d.time; p.recoil = 1; p.kx -= Math.cos(p.a) * d.kb * 0.12; p.ky -= Math.sin(p.a) * d.kb * 0.12; this.sfx(w.id); this.emit('shake', d.pellets > 1 ? 1 : 0.6);
     const mx = p.x + Math.cos(p.a) * 0.7, my = p.y + Math.sin(p.a) * 0.7; this.muzzle = { x: mx, y: my, t: 0.07 };
     this.part(mx, my, 1.35, { c: [1, 0.8, 0.4], v: 0, s: 0.45, T: 0.06, g: 0 }); for (let i = 0; i < 4; i++) this.part(mx, my, 1.35, { c: [0.5, 0.5, 0.5], v: 0.7, s: 0.18, T: 0.9, g: -0.4, grow: 2, o: 0.3 }); this.part(p.x, p.y, 1.3, { c: [0.7, 0.55, 0.2], v: 1.8, s: 0.035, T: 0.9, g: 9 });
-    const moving = p.speed > 0.5 ? 1.7 : 1, hits = new Map();
+    const moving = (p.speed > 0.5 ? 1.7 : 1) * (1 + MD.mods(this).miss * 4), hits = new Map();
     for (let i = 0; i < d.pellets; i++) {
       const a = p.a + (this.r() + this.r() - 1) * d.spread * moving, dx = Math.cos(a), dy = Math.sin(a), wall = this.world.ray(p.x, p.y, dx, dy, d.range); let best = null, bt = wall;
       for (const z of this.zombies) { const ox = z.x - p.x, oy = z.y - p.y, t = ox * dx + oy * dy; if (t > 0 && t < bt && Math.abs(ox * dy - oy * dx) < 0.34) { bt = t; best = z; } }
@@ -319,11 +321,11 @@ export class Game {
     if (this.sleep) { if (this.threat(9) || p.hurtT > 0.5) this.wake('무언가 다가온다! 잠에서 깼다', 1); else if (this.zombies.some((z) => z.st === 'bash' && this.near(z, 12))) this.wake('문 두드리는 소리에 깼다!', 1); else if (p.fatigue <= 0) this.wake(); else if (p.food <= 0 || p.water <= 0) this.wake('배고픔과 갈증에 깼다', 1); }
   }
   vitals(dt, h) {
-    WD.tick(this, h); const p = this.p, hot = WD.symptoms(this).fever, s = (this.sleep ? 0.55 : 1) * (hot ? 1.25 : 1); p.food = Math.max(0, p.food - 2.5 * h * s); p.water = Math.max(0, p.water - 3.5 * h * s);
-    if (this.sleep) p.fatigue = Math.max(0, p.fatigue - this.sleep.rate * h); else p.fatigue = Math.min(100, p.fatigue + 5 * h);
+    WD.tick(this, h); MD.tick(this, dt, h); const p = this.p, M = MD.mods(this), hot = WD.symptoms(this).fever, s = (this.sleep ? 0.55 : 1) * (hot ? 1.25 : 1); p.food = Math.max(0, p.food - 2.5 * h * s); p.water = Math.max(0, p.water - 3.5 * h * s);
+    if (this.sleep) p.fatigue = Math.max(0, p.fatigue - this.sleep.rate * [1, 1, 1, 0.8, 0.6][MD.level(this, 'stress')] * h); else p.fatigue = Math.min(100, p.fatigue + 5 * h);
     let d = 0, why = null; if (p.food <= 0) { d += 5 * h; why = 'starve'; } if (p.water <= 0) { d += 8 * h; why = 'thirst'; } if (p.bleed) { d += Math.min(p.bleed * 0.24, p.bleedT > 0 ? p.hp / p.bleedT : 9) * dt; why = 'bleed'; if (this.r() < dt * p.bleed * 0.8) this.blood(p.x, p.y, 0.16); }
-    if (p.infect >= 100) { d += 14 * h; why = 'infect'; }
-    if (this.god) d = 0; if (d) { p.hp -= d; if (p.hp <= 0) return this.die(why); } else if (p.food > 35 && p.water > 35 && p.infect < 50 && hot < 2) p.hp = Math.min(100, p.hp + (this.sleep ? 4 : 1.6) * (1 + 0.1 * LP.perk(this, 'heal')) * h);
+    if (p.infect >= 100) { d += 14 * h; why = 'infect'; } { const c = MD.freeze(this); if (c) { d += c * h; why ??= 'cold'; } }
+    if (this.god) d = 0; if (d) { p.hp -= d; if (p.hp <= 0) return this.die(why); } else if (p.food > 35 && p.water > 35 && p.infect < 50 && hot < 2) p.hp = Math.min(100, p.hp + (this.sleep ? 4 : 1.6) * (1 + 0.1 * LP.perk(this, 'heal')) * M.heal * h);
     if (p.virus && !this.god) { p.hp = Math.min(p.hp, WD.hpCap(this)); if (p.hp <= 0) return this.die('virus'); }
     if (p.flash) { p.batt = Math.max(0, p.batt - 9 * h); if (!p.batt) { p.flash = false; this.toast('손전등 배터리가 나갔다', 1); this.sfx('click'); } }
     p.bleedT = Math.max(0, p.bleedT - dt); p.hurtT = Math.max(0, p.hurtT - dt * 2.2); p.inv0 = Math.max(0, p.inv0 - dt); p.recoil = Math.max(0, p.recoil - dt * 7); p.gunCd = Math.max(0, p.gunCd - dt); p.shoveT = Math.max(0, p.shoveT - dt); p.shoveCd = Math.max(0, p.shoveCd - dt);
@@ -335,7 +337,7 @@ export class Game {
   updatePlayer(dt, inp) {
     const p = this.p, w = this.world; p.sneak = inp.sneak; p.crouchA += clamp((inp.sneak ? 1 : 0) - p.crouchA, -dt * 6, dt * 6);
     const m = Math.min(1, Math.hypot(inp.mx, inp.my)); if (p.stam <= 1) p.winded = true; if (p.stam > 28) p.winded = false; const mdir = Math.atan2(inp.my, inp.mx), stance = !!inp.aim, off = m > 0.15 ? Math.abs(angDiff(mdir, p.a)) : 0, run = inp.run && m > 0.5 && !p.winded && !inp.sneak && !p.act && !stance && !p.swing;
-    let sp = inp.sneak ? 1.2 : run ? 4.3 : 2.15; const over = this.weight() / this.cap(); if (over > 0.85) sp *= 0.85; if (p.reload > 0) sp *= 0.6; if (p.swing) sp *= p.swing.t < p.swing.T * 0.6 ? 0.22 : 0.5;
+    let sp = inp.sneak ? 1.2 : run ? 4.3 : 2.15; const M = MD.mods(this); sp *= M.sp; if (p.reload > 0) sp *= 0.6; if (p.swing) sp *= p.swing.t < p.swing.T * 0.6 ? 0.22 : 0.5;
     // 겨눈 채로는 천천히, 옆걸음과 뒷걸음은 더 느리다. 평소에는 몸이 돌아선 뒤에야 속도가 붙는다
     sp *= stance ? 0.74 * (1 - 0.36 * smooth(0.7, 2.4, off)) : 1 - 0.78 * smooth(0.6, 2.2, off); if (p.grab) sp = 0; if (p.act) sp *= p.act.move ? 0.55 : 1; if (p.food <= 0 || p.water <= 0) sp *= 0.9;
     if (p.act && !p.act.move && m > 0.3) { this.cancelAct(); }
@@ -349,7 +351,7 @@ export class Game {
     { const l = 1 - Math.exp(-dt * 11), e = inp.look ? angDiff(Math.atan2(inp.look.y - p.y, inp.look.x - p.x), p.a) : 0; p.twist += ((stance && !p.swing ? clamp(dif, -0.8, 0.8) : 0) - p.twist) * l; p.look += ((stance || p.swing || Math.abs(e) > 2 || run ? 0 : clamp(e, -0.9, 0.9)) - p.look) * l * 0.5; p.stance += clamp((stance && this.weaponDef().kind !== 'gun' || p.swing ? 1 : 0) - p.stance, -dt * 4.5, dt * 6); const tn = p.speed < 0.5 && Math.abs(p.av) > 1; p.turnK += ((tn ? 1 : 0) - p.turnK) * l; p.turn += Math.abs(p.av) * dt * 2.2; }
     // 발소리: 보폭마다 소음
     const ph = p.phase; p.gait += ((run ? 2.35 : inp.sneak ? 4.2 : lerp(6.5, 3.9, clamp((sp - 0.4) / 1.6, 0, 1))) - p.gait) * Math.min(1, dt * 4); p.phase += p.speed * dt * p.gait; if (Math.floor(ph / Math.PI) !== Math.floor(p.phase / Math.PI) && p.speed > 0.4) { const kind = p.speed > 3 ? 'run' : inp.sneak || p.speed < 1.4 ? 'sneak' : 'walk'; if (kind === 'run' && this.inB < 0) this.dust(p); this.sfx(this.inB >= 0 ? 'stepin' : w.isRoad(p.x, p.y) ? 'stepout' : 'stepgrass', p.x, p.y, { run: 1, walk: 0.5, sneak: 0.18 }[kind]); this.noise(p.x, p.y, NOISE[kind] * (1 - 0.07 * LP.perk(this, 'foot')), kind === 'run' ? 0.4 : 0.16); }
-    const rest = lerp(1, 0.42, smooth(45, 100, p.fatigue)) * (p.food < 15 || p.water < 15 ? 0.6 : 1); if (run && p.speed > 2.5) p.stam = Math.max(0, p.stam - dt * 9 * (1 - 0.07 * LP.perk(this, 'lung'))); else if (!p.swing) p.stam = Math.min(100, p.stam + dt * (m > 0.2 ? 7 : 14) * rest);
+    const rest = M.rest; if (run && p.speed > 2.5) p.stam = Math.max(0, p.stam - dt * 9 * (1 - 0.07 * LP.perk(this, 'lung'))); else if (!p.swing) p.stam = Math.min(100, p.stam + dt * (m > 0.2 ? 7 : 14) * rest);
     if (p.swing) { p.swing.t += dt; if (!p.swing.gone && p.swing.t > p.swing.T * 0.33) { p.swing.gone = true; this.sfx('swing', p.x, p.y, p.swing.d.two ? 1 : 0.7); } if (!p.swing.hit && p.swing.t > p.swing.T * HIT) { p.swing.hit = true; this.melee(p.swing.d); } if (p.swing && p.swing.t >= p.swing.T) p.swing = null; }
     if (p.reload > 0 && (p.reload -= dt) <= 0) { const d = this.weaponDef(); p.reload = 0; if (d.kind === 'gun') { const n = Math.min(d.mag - p.weapon.mag, this.count(d.ammo)); this.take(d.ammo, n); p.weapon.mag += n; this.emit('inv'); } }
     if (p.act) { const a = p.act; a.t += dt; a.tick?.(a); if (a.t >= a.T) { p.act = null; a.done(); this.emit('act'); } }
@@ -429,7 +431,7 @@ export class Game {
     const h = this.hour, n = this.nightK(), day = 1 - n, a = ((h - 6) / 13) * Math.PI, el = clamp(Math.sin(a), 0, 1), low = 1 - smooth(0.05, 0.6, el), ov = 1 - this.rain * 0.7, moon = [-0.35, 0.5, 0.79];
     const sd = [Math.cos(a) * 0.75, 0.45, 0.35 + el * 0.75], l = Math.hypot(...sd), dir = n > 0.55 ? moon : sd.map((v) => v / l), k = n > 0.55 ? 0 : (1 - n / 0.55) * ov;
     const mk = n > 0.55 ? (n - 0.55) / 0.45 : 0, sun = [1.42 * k + 0.1 * mk, lerp(1.24, 0.72, low) * k + 0.145 * mk, lerp(1.0, 0.36, low) * k + 0.215 * mk]; if (this.red() && mk) { sun[0] += 0.22 * mk; sun[2] *= 0.6;
-    } return { dir, sun, night: n, amb: [lerp(0.03, 0.134, day), lerp(0.042, 0.174, day), lerp(0.066, 0.24, day)], ambIn: [lerp(0.05, 0.3, day), lerp(0.056, 0.28, day), lerp(0.082, 0.25, day)], fog: ((this.foggy() ? 0.55 : 0.2) + this.fogK * 0.32 + n * 0.02 + this.rain * 0.12), fogCol: [lerp(0.006, 0.12, day), lerp(0.008, 0.135, day), lerp(0.02, 0.148, day)], viewR: (lerp(19, 13, n) - (this.foggy() ? 4 : 0)) * (1 - this.tunnel() * 0.45) };
+    } return { dir, sun, night: n, amb: [lerp(0.03, 0.134, day), lerp(0.042, 0.174, day), lerp(0.066, 0.24, day)], ambIn: [lerp(0.05, 0.3, day), lerp(0.056, 0.28, day), lerp(0.082, 0.25, day)], fog: ((this.foggy() ? 0.55 : 0.2) + this.fogK * 0.32 + n * 0.02 + this.rain * 0.12), fogCol: [lerp(0.006, 0.12, day), lerp(0.008, 0.135, day), lerp(0.02, 0.148, day)], viewR: (lerp(19, 13, n) - (this.foggy() ? 4 : 0)) * (1 - this.tunnel() * 0.45) * MD.mods(this).view };
   }
   lights() {
     const p = this.p, n = this.nightK(), out = []; if (this.muzzle) out.push({ x: this.muzzle.x, y: this.muzzle.y, z: 1.5, r: 9, c: [3.4, 2.4, 1.1], d: -2 });
@@ -457,12 +459,12 @@ export class Game {
   // ── 저장 ──
   save() {
     const p = this.p, f = (v) => Math.round(v * 100) / 100, keep = ['x', 'y', 'a', 'hp', 'food', 'water', 'stam', 'fatigue', 'bleed', 'bleedT', 'infect', 'bag', 'hot', 'flash', 'batt'], q = {}; for (const k of keep) q[k] = typeof p[k] === 'number' ? f(p[k]) : p[k];
-    return { v: 1, lp: LP.dump(this), seed: this.seed, t: f(this.t), p: { ...q, ...WD.dump(p), inv: p.inv, wi: p.inv.indexOf(p.weapon) }, stats: this.stats, goal: this.goal, known: [...this.known], visited: [...this.visited], hd: this.hordeDay, w2: this.wave2, wd: this.warned, pd: this.popDay,
+    return { v: 1, lp: LP.dump(this), seed: this.seed, t: f(this.t), p: { ...q, ...WD.dump(p), ...MD.dump(p), inv: p.inv, wi: p.inv.indexOf(p.weapon) }, stats: this.stats, goal: this.goal, known: [...this.known], visited: [...this.visited], hd: this.hordeDay, w2: this.wave2, wd: this.warned, pd: this.popDay,
       box: this.world.containers.map((c) => (c.searched ? [1, c.items, c.sd ?? this.day] : c.re ? [0, c.items] : 0)), doors: this.world.doors.map((d) => [d.open ? 1 : 0, f(d.hp), d.boards, f(d.bhp), d.broken ? 1 : 0]), drops: this.drops.map((d) => ({ x: f(d.x), y: f(d.y), it: d.it })),
       z: this.zombies.map((z) => [f(z.x), f(z.y), f(z.a), f(z.hp), f(z.spd), z.v, f(z.seed), z.horde ? 1 : 0, z.first ? 1 : 0, z.weak ? 1 : 0, z.k ?? 0]), corpses: this.corpses.map((c) => ({ x: f(c.x), y: f(c.y), a: f(c.a), dir: c.dir, v: c.v, k: c.k, seed: c.seed, items: c.items, searched: c.searched })), decals: this.decals.slice(-60).map((d) => [f(d.x), f(d.y), d.z, f(d.a), f(d.s)]) };
   }
   load(s) {
-    const p = this.p; Object.assign(p, s.p); WD.restore(p, s.p); if (p.bleed && s.p.bleedT === undefined) p.bleedT = BLEED_WINDOW; p.weapon = s.p.wi >= 0 ? p.inv[s.p.wi] : null; this.t = s.t; this.stats = { ...this.stats, ...s.stats }; this.goal = s.goal; this.known = new Set(s.known); this.visited = new Set(s.visited); this.hordeDay = s.hd; this.wave2 = s.w2; this.warned = s.wd; this.popDay = s.pd;
+    const p = this.p; Object.assign(p, s.p); WD.restore(p, s.p); MD.restore(p, s.p); if (p.bleed && s.p.bleedT === undefined) p.bleedT = BLEED_WINDOW; p.weapon = s.p.wi >= 0 ? p.inv[s.p.wi] : null; this.t = s.t; this.stats = { ...this.stats, ...s.stats }; this.goal = s.goal; this.known = new Set(s.known); this.visited = new Set(s.visited); this.hordeDay = s.hd; this.wave2 = s.w2; this.warned = s.wd; this.popDay = s.pd;
     s.box.forEach((b, i) => { if (b) Object.assign(this.world.containers[i], b[0] ? { searched: true, items: b[1], sd: b[2] ?? s.pd } : { items: b[1], re: 1 }); }); s.doors.forEach((d, i) => { const o = this.world.doors[i]; o.open = !!d[0]; o.hp = d[1]; o.boards = d[2]; o.bhp = d[3]; o.broken = !!d[4]; o.swing = d[0]; });
     this.drops = s.drops; for (const z of s.z) this.zombie(z[0], z[1], { a: z[2], hp: z[3], spd: z[4], v: z[5], seed: z[6], horde: !!z[7], st: z[7] ? 'horde' : 'idle', first: !!z[8], weak: !!z[9], k: z[10] || undefined, t: z[8] ? 9999 : this.r() * 4 }); this.corpses = s.corpses.map((c) => ({ ...c, t: -9, time: 1.1, name: '시체', b: -1 })); this.decals = s.decals.map(([x, y, z, a, sz]) => ({ x, y, z, a, s: sz, o: 0.95 })); this.decalVer = 1; this.world.collide(p, PR); this.inB = this.world.buildingAt(p.x, p.y); LP.restore(this, s);
   }

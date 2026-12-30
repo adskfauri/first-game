@@ -22,7 +22,7 @@ body[data-state=play] #hud, body[data-state=pause] #hud { visibility: visible; }
 #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; width: 200px; }
 #moodles div { display: flex; align-items: center; gap: 4px; padding: 2px 7px 2px 4px; font-size: 12px; background: rgba(12, 13, 12, .78); border-left: 3px solid #88856f; }
 #moodles svg { width: 14px; height: 14px; }
-#moodles .m1 { border-color: #b79a4c; } #moodles .m2 { border-color: #c96f2d; color: #eebd8e; } #moodles .m3 { border-color: #c0392b; color: #ffab9c; background: rgba(60, 12, 8, .85); }
+#moodles .m1 { border-color: #b79a4c; } #moodles .m2 { border-color: #c96f2d; color: #eebd8e; } #moodles .m3 { border-color: #c0392b; color: #ffab9c; } #moodles .m4 { border-color: #ff5540; color: #fff; }
 #right { position: absolute; right: calc(12px + var(--sr)); top: calc(8px + var(--st)); text-align: right; font-size: 13px; }
 #clockbox { display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
 #clock { font-size: 16px; font-variant-numeric: tabular-nums; } #clockbox.night #clock { color: #e2836f; } #kills { color: var(--dim); }
@@ -219,3 +219,9 @@ h1 { letter-spacing: -.045em; font-weight: 900; color: #d9cfb6; -webkit-mask-ima
 @media (orientation: landscape) and (min-width: 640px) { #panel:not(.two) #list[data-tab=body] li { grid-column: 2; } #panel:not(.two) #list[data-tab=body] .bodytop { grid-column: 1; grid-row: 1 / span 40; border: 0; } }
 @media (min-width: 700px) and (min-height: 600px) { .touch .bodytop table, .touch .bodytop p { font-size: 17px; } .touch .bodytop th { font-size: 15px; } .touch .fig { width: 130px; } }
 @media (max-width: 480px) { #panel header nav { display: flex; flex: 1; } #panel header button { padding: 0 9px; min-width: 44px; white-space: nowrap; } #ppause { font-size: 0; } #ppause::before { content: ''; display: block; box-sizing: content-box; width: 4px; height: 13px; margin: auto; border: solid currentColor; border-width: 0 4px; } }
+
+/* 상태 목록: 단계 색은 위쪽 상태 표시와 같다 */
+#moodles .m3 { background: rgba(60, 12, 8, .88); } #moodles .m4 { background: rgba(142, 24, 14, .94); }
+.mood i { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-left: 4px solid #b79a4c; background: rgba(0, 0, 0, .28); color: #d9cfae; } .mood i svg { width: 20px; height: 20px; }
+.mood .m2 { border-color: #c96f2d; color: #eebd8e; } .mood .m3 { border-color: #c0392b; color: #ffab9c; } .mood .m4 { border-color: #ff5540; color: #fff; background: rgba(142, 24, 14, .8); }
+.mood em { margin-left: 4px; font-size: .82em; font-style: normal; opacity: .7; } .mood small { display: block; } .mood u { text-decoration: none; display: block; }
