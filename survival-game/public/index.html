@@ -57,7 +57,7 @@
 
 <div id="panel" hidden>
   <section class="box">
-    <header><nav><button type="button" data-tab="bag">가방</button><button type="button" data-tab="craft">제작</button><button type="button" data-tab="goal">목표</button><button type="button" data-tab="map">지도</button></nav><button type="button" id="ppause">일시정지</button><button type="button" id="close" aria-label="닫기">닫기</button></header>
+    <header><nav><button type="button" data-tab="bag">가방</button><button type="button" data-tab="body">몸</button><button type="button" data-tab="craft">제작</button><button type="button" data-tab="goal">목표</button><button type="button" data-tab="map">지도</button></nav><button type="button" id="ppause">일시정지</button><button type="button" id="close" aria-label="닫기">닫기</button></header>
     <div id="cols">
       <div id="lootbox" hidden><h3><span id="lootname"></span><button type="button" id="takeall">모두 줍기</button></h3><ul id="lootlist" class="scroll"></ul></div>
       <div id="mine"><p id="wt"></p><ul id="list" class="scroll"></ul><canvas id="map" hidden></canvas></div>
@@ -79,11 +79,11 @@
     <div class="info" data-show="how">
       <nav><button type="button" data-info="how" aria-pressed="true">조작</button><button type="button" data-info="tip" aria-pressed="false">살아남는 법</button><button type="button" data-info="rec" aria-pressed="false">사망 기록</button><button type="button" data-info="save" aria-pressed="false">저장</button></nav>
       <section class="pc" data-for="how"><h2>조작</h2><dl>
-        <dt>WASD</dt><dd>이동</dd><dt>Shift</dt><dd>달리기 (시끄럽다)</dd><dt>C</dt><dd>은신 (조용하다)</dd><dt>왼쪽 클릭</dt><dd>커서 쪽으로 공격</dd><dt>오른쪽 클릭</dt><dd>누르고 있으면 겨누기 (느리게 걷기)</dd><dt>Space</dt><dd>밀치기 (넘어뜨릴 수 있다) · 붙잡혔을 때 탈출</dd><dt>E</dt><dd>수색 · 줍기 · 문 · 잠</dd><dt>F / R</dt><dd>손전등 / 재장전</dd><dt>I · Tab / M</dt><dd>가방·제작 / 지도</dd><dt>B</dt><dd>닫힌 문에 판자 박기</dd><dt>1–5</dt><dd>핫바</dd></dl></section>
+        <dt>WASD</dt><dd>이동</dd><dt>Shift</dt><dd>달리기 (시끄럽다)</dd><dt>C</dt><dd>은신 (조용하다)</dd><dt>왼쪽 클릭</dt><dd>커서 쪽으로 공격</dd><dt>오른쪽 클릭</dt><dd>누르고 있으면 겨누기 (느리게 걷기)</dd><dt>Space</dt><dd>밀치기 (넘어뜨릴 수 있다) · 붙잡혔을 때 탈출</dd><dt>E</dt><dd>수색 · 줍기 · 문 · 잠</dd><dt>F / R</dt><dd>손전등 / 재장전</dd><dt>I · Tab / M</dt><dd>가방·제작 / 지도</dd><dt>H</dt><dd>몸 상태·치료</dd><dt>B</dt><dd>닫힌 문에 판자 박기</dd><dt>1–5</dt><dd>핫바</dd></dl></section>
       <section class="mo" data-for="how"><h2>조작</h2><dl>
-        <dt>왼쪽 화면</dt><dd>끌어서 이동, 살짝 끌면 조용히</dd><dt>공격</dt><dd>누를 때만 가까운 적을 겨눔</dd><dt>줍기</dt><dd>수색 · 문 · 잠 (글자를 눌러도 됨)</dd><dt>밀치기</dt><dd>넘어뜨릴 수 있다. 붙잡히면 연타</dd><dt>막기</dt><dd>판자·못이 있고 닫힌 문 앞일 때</dd></dl></section>
+        <dt>왼쪽 화면</dt><dd>끌어서 이동, 살짝 끌면 조용히</dd><dt>공격</dt><dd>누를 때만 가까운 적을 겨눔</dd><dt>줍기</dt><dd>수색 · 문 · 잠 (글자를 눌러도 됨)</dd><dt>밀치기</dt><dd>넘어뜨릴 수 있다. 붙잡히면 연타</dd><dt>상태 표시</dt><dd>누르면 몸 상태·치료</dd><dt>막기</dt><dd>판자·못이 있고 닫힌 문 앞일 때</dd></dl></section>
       <section data-for="tip"><h2>살아남는 법</h2><ol>
-        <li>집 안 손전등과 방망이부터 챙긴다.</li><li>바닥에 퍼지는 링이 내 소리가 닿는 범위다.</li><li>편의점은 식량, 약국은 약, 파출소는 총, 철물점은 판자와 못.</li><li>해가 지기 전에 돌아와 문을 막고 침대에서 잔다.</li><li>목표를 달성하면 노하우가 쌓이고, 날이 갈수록 새 사건이 벌어진다.</li></ol></section>
+        <li>집 안 손전등과 방망이부터 챙긴다.</li><li>바닥에 퍼지는 링이 내 소리가 닿는 범위다.</li><li>편의점은 식량, 약국은 약, 파출소는 총, 철물점은 판자와 못.</li><li>등을 내주면 물린다. 상처는 소독하고 붕대를 제때 갈고, 옷을 챙겨 입는다.</li><li>해가 지기 전에 돌아와 문을 막고 침대에서 잔다.</li><li>목표를 달성하면 노하우가 쌓이고, 날이 갈수록 새 사건이 벌어진다.</li></ol></section>
       <section data-for="rec"><h2>사망 기록</h2><ul id="records"></ul></section>
       <section data-for="save"><h2>저장</h2><p id="savestate"></p><div class="row"><button type="button" id="export">내보내기</button><button type="button" id="import">가져오기</button><input type="file" id="importfile" accept=".json,application/json" hidden></div>
         <p>홈 화면에 추가하면 앱처럼 열립니다. 아이폰·아이패드는 브라우저와 홈 화면 앱의 저장이 따로라서, 옮길 때 내보내기와 가져오기를 씁니다.</p><p id="offline"></p></section>

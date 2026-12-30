@@ -39,7 +39,7 @@ const run = async (name) => {
   const out = await page.evaluate(async ([N, mode]) => {
     const g = __t.game, p = g.p, F = [], split = [], mem = []; let now = performance.now() + 100, m0 = performance.memory.usedJSHeapSize; __T; const px = p.x, py = p.y; if (window.__cut) __cut(null);
     for (let i = 0; i < N; i++) {
-      now += 1000 / 60; Object.assign(p, { hp: 100, bleed: 0, stam: 100, grab: null, x: px + Math.sin(i / 90) * 1.5, y: py }); g.hitstop = 0; if (window.__cut) __cut(null); for (const k in __T) delete __T[k]; const t = performance.now(); __f(now); if (window.__cut) __cut(null); F.push(performance.now() - t); split.push({ ...__T });
+      now += 1000 / 60; Object.assign(p, { hp: 100, bleed: 0, wounds: [], stam: 100, grab: null, x: px + Math.sin(i / 90) * 1.5, y: py }); g.hitstop = 0; if (window.__cut) __cut(null); for (const k in __T) delete __T[k]; const t = performance.now(); __f(now); if (window.__cut) __cut(null); F.push(performance.now() - t); split.push({ ...__T });
       const m = performance.memory.usedJSHeapSize; if (m > m0) mem.push(m - m0); m0 = m; if (i % 50 === 0) await new Promise((r) => setTimeout(r));
     }
     const skip = mode === 'cpu' ? 200 : 1; return { F: F.slice(skip), split: split.slice(skip), mem: mem.reduce((a, b) => a + b, 0) / N, C: Object.fromEntries(Object.entries(__C).map(([k, v]) => [k, v / N])), z: g.zombies.length, save: localStorage['last-neighborhood:save']?.length };

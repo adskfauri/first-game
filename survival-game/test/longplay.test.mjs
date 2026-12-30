@@ -56,7 +56,7 @@ test('저장 호환: 이전 버전 저장을 읽고, 새 상태는 왕복해도 
   day(h, 6); h.points = 3; LP.learn(h, 'pack'); LP.restock(h); const a = copy(h.save()), b = copy(new Game({ save: a }).save()); assert.deepEqual(b.lp, a.lp); assert.deepEqual(b.box, a.box); assert.deepEqual(b.drops, a.drops);
 });
 test('20일을 이어 돌려도 개체·저장 크기가 한없이 늘지 않는다', () => {
-  const g = new Game({ seed: 4 }); g.god = 1; for (let d = 1; d <= 20; d++) { for (const h of [6.9, 13, 20.9]) { g.t = Math.max(g.t, (d - 1) * 24 + h); g.p.hp = g.p.food = g.p.water = 100; g.p.infect = g.p.bleed = 0; for (let i = 0; i < 160; i++) g.step(0.05, IDLE); } }
+  const g = new Game({ seed: 4 }); g.god = 1; for (let d = 1; d <= 20; d++) { for (const h of [6.9, 13, 20.9]) { g.t = Math.max(g.t, (d - 1) * 24 + h); g.p.hp = g.p.food = g.p.water = 100; g.p.wounds = []; for (let i = 0; i < 160; i++) g.step(0.05, IDLE); } }
   assert.equal(g.p.dead ?? false, false); assert.ok(g.zombies.length <= 170, `좀비 ${g.zombies.length}`); assert.ok(g.events.length <= 6, `사건 ${g.events.length}`); assert.ok(g.log.length <= 30); const size = JSON.stringify(g.save()).length; assert.ok(size < 200000, `저장 ${size}`); console.log(`# 20일차: 좀비 ${g.zombies.length}, 사건 ${g.events.length}, 저장 ${(size / 1024).toFixed(1)}KB`);
 });
 test('오프라인 보관 목록에 모든 JS 파일이 있다', () => {

@@ -80,7 +80,7 @@ function act(a, v) {
   if (a === 'any') return audio.unlock(state === 'pause' || document.hidden); if (a === 'zoom') { renderer.zoom = clamp(renderer.zoom * (v > 0 ? 0.92 : 1.08), 0.75, 1.5); return; }
   if (a === 'esc') { if (ui.panel) ui.close(); else pause(state === 'play'); return; } if (a === 'pause') return pause(true); if (state !== 'play' || !game || game.p.dead) return;
   if (game.sleep) { if (['interact', 'shove', 'attack'].includes(a)) game.wake(); return; }
-  if (a === 'bag') ui.toggle('bag'); else if (a === 'map') ui.toggle('map'); else if (a === 'interact') { if (ui.panel) ui.loot ? ui.takeAll() : ui.close(); else game.interact(); } else if (a === 'flash') game.toggleFlash(); else if (a === 'reload') game.reload(); else if (a === 'board') game.barricade(); else if (a === 'shove') game.shove(); else if (a === 'sneak') input.setSneak(!input.sneak); else if (a.startsWith('hot')) { game.hot(+a[3]); ui.draw(); }
+  if (a === 'bag') ui.toggle('bag'); else if (a === 'map') ui.toggle('map'); else if (a === 'body') ui.toggle('body'); else if (a === 'interact') { if (ui.panel) ui.loot ? ui.takeAll() : ui.close(); else game.interact(); } else if (a === 'flash') game.toggleFlash(); else if (a === 'reload') game.reload(); else if (a === 'board') game.barricade(); else if (a === 'shove') game.shove(); else if (a === 'sneak') input.setSneak(!input.sneak); else if (a.startsWith('hot')) { game.hot(+a[3]); ui.draw(); }
 }
 
 // ── 화면 크기: 모바일 주소창이 접히고 펴져도 보이는 영역에 맞춘다 ──

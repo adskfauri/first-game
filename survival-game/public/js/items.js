@@ -1,5 +1,5 @@
 // 아이템·제작·루팅 정의
-// kind: food | med | melee | gun | ammo | mat | bag | tool
+// kind: food | med | melee | gun | ammo | mat | bag | tool | wear
 export const ITEMS = {
   tuna: { name: '참치캔', kind: 'food', w: 0.3, food: 28, icon: 'can', c: '#7b8fa1', desc: '기름지고 든든하다.' },
   spam: { name: '햄 통조림', kind: 'food', w: 0.4, food: 36, water: -4, icon: 'can', c: '#9a4a3c', desc: '짜지만 열량이 높다.' },
@@ -7,7 +7,7 @@ export const ITEMS = {
   ramen: { name: '봉지라면', kind: 'food', w: 0.2, food: 20, water: -6, icon: 'pack', c: '#a8492e', desc: '생으로 부숴 먹는다. 목이 마르다.' },
   snack: { name: '과자', kind: 'food', w: 0.1, food: 12, water: -2, icon: 'pack', c: '#8a7a3a', desc: '바스락거린다.' },
   choco: { name: '초코바', kind: 'food', w: 0.1, food: 14, stamina: 30, icon: 'bar', c: '#5b3a28', desc: '기력이 조금 돌아온다.' },
-  apple: { name: '시든 사과', kind: 'food', w: 0.2, food: 9, water: 6, icon: 'apple', c: '#8c3b30', desc: '아직은 먹을 만하다.' },
+  apple: { name: '시든 사과', kind: 'food', w: 0.2, food: 9, water: 6, bad: 0.12, icon: 'apple', c: '#8c3b30', desc: '아직은 먹을 만하다. 가끔 상한 것도 있다.' },
   water: { name: '생수', kind: 'food', w: 0.5, water: 40, gives: 'bottle', icon: 'bottle', c: '#6d9bb0', desc: '깨끗한 물.' },
   soda: { name: '탄산음료', kind: 'food', w: 0.4, water: 22, food: 5, icon: 'soda', c: '#8f3b34', desc: '미지근하다.' },
   energy: { name: '에너지 음료', kind: 'food', w: 0.3, water: 12, fatigue: -22, stamina: 60, icon: 'soda', c: '#4c7a53', desc: '잠시 피로를 잊는다.' },
@@ -15,13 +15,13 @@ export const ITEMS = {
   part: { name: '무전기 부품', kind: 'mat', w: 0.2, icon: 'battery', c: '#57646b', desc: '세 개를 모으면 무전기를 고칠 수 있다.' },
   bottle: { name: '빈 물병', kind: 'mat', w: 0.1, icon: 'bottle', c: '#8b9296', desc: '싱크대에서 채울 수 있다.' },
 
-  cloth: { name: '천 조각', kind: 'mat', w: 0.1, icon: 'cloth', c: '#8d8576', desc: '붕대를 만들 수 있다.' },
-  bandage: { name: '붕대', kind: 'med', w: 0.1, bleed: 1, heal: 6, icon: 'bandage', c: '#b9b2a0', desc: '출혈을 멈춘다.' },
-  sterile: { name: '소독 붕대', kind: 'med', w: 0.1, bleed: 3, heal: 14, infect: -15, icon: 'bandage', c: '#cfd6d2', desc: '출혈을 멈추고 감염을 늦춘다.' },
-  antiseptic: { name: '소독약', kind: 'med', w: 0.2, infect: -25, icon: 'bottle', c: '#8a5a34', desc: '상처 감염을 가라앉힌다.' },
+  cloth: { name: '천 조각', kind: 'mat', w: 0.1, icon: 'cloth', c: '#8d8576', desc: '급할 때 상처에 감는다. 금방 더러워진다.' },
+  bandage: { name: '붕대', kind: 'med', w: 0.1, heal: 6, icon: 'bandage', c: '#b9b2a0', desc: '출혈을 멈춘다. 하루쯤이면 더러워진다.' },
+  sterile: { name: '소독 붕대', kind: 'med', w: 0.1, heal: 14, icon: 'bandage', c: '#cfd6d2', desc: '출혈을 멈추고 상처도 소독한다.' },
+  antiseptic: { name: '소독약', kind: 'med', w: 0.2, icon: 'bottle', c: '#8a5a34', desc: '상처 하나를 소독한다. 하루 동안 곪지 않는다.' },
   pills: { name: '진통제', kind: 'med', w: 0.1, heal: 16, icon: 'pill', c: '#9aa6ad', desc: '통증을 줄이고 체력을 조금 회복한다.' },
-  antibiotic: { name: '항생제', kind: 'med', w: 0.1, infect: -100, icon: 'pill', c: '#b8823c', desc: '감염을 치료하는 유일한 약.' },
-  medkit: { name: '구급상자', kind: 'med', w: 0.9, bleed: 3, heal: 55, infect: -30, icon: 'medkit', c: '#8f2f2b', desc: '큰 부상을 한 번에 치료한다.' },
+  antibiotic: { name: '항생제', kind: 'med', w: 0.1, icon: 'pill', c: '#b8823c', desc: '곪은 상처를 모두 가라앉힌다.' },
+  medkit: { name: '구급상자', kind: 'med', w: 0.9, heal: 55, all: 1, icon: 'medkit', c: '#8f2f2b', desc: '모든 상처를 한 번에 소독하고 붕대를 감는다.' },
 
   knife: { name: '식칼', kind: 'melee', w: 0.3, dmg: 36, reach: 1.15, time: 0.68, stam: 7, kb: 1.4, style: 'stab', dur: 38, arc: 0.7, icon: 'knife', c: '#a9b0b3', desc: '빠르고 조용하다. 사거리가 짧다.' },
   hammer: { name: '망치', kind: 'melee', w: 0.9, dmg: 46, reach: 1.25, time: 0.88, stam: 11, kb: 3.4, style: 'over', dur: 90, arc: 0.7, icon: 'hammer', c: '#7f868a', desc: '바리케이드를 빨리 친다.' },
@@ -44,6 +44,14 @@ export const ITEMS = {
   battery: { name: '건전지', kind: 'tool', w: 0.1, charge: 60, icon: 'battery', c: '#5e6b4a', desc: '손전등을 60% 충전한다.' },
   backpack: { name: '배낭', kind: 'bag', w: 0.8, cap: 10, slots: 8, icon: 'bag', c: '#4f5a48', desc: '한도 +10kg, 칸 +8.' },
   hikebag: { name: '등산 가방', kind: 'bag', w: 1.4, cap: 20, slots: 16, icon: 'bag', c: '#5a4636', desc: '한도 +20kg, 칸 +16.' },
+  // 옷: 입으면 parts 부위의 상처를 막는다 (scratch 긁힘·찢김, bite 물림을 막을 확률)
+  scarf: { name: '두꺼운 목도리', kind: 'wear', slot: 'neck', parts: ['head'], w: 0.3, scratch: 0.25, bite: 0.15, dur: 100, icon: 'scarf', c: '#7a4a3c', desc: '' },
+  helmet: { name: '오토바이 헬멧', kind: 'wear', slot: 'head', parts: ['head'], w: 1.5, scratch: 0.7, bite: 0.6, dur: 100, icon: 'helmet', c: '#454b52', desc: '' },
+  jumper: { name: '솜 점퍼', kind: 'wear', slot: 'top', parts: ['body', 'arm'], w: 1.4, scratch: 0.35, bite: 0.18, dur: 100, icon: 'coat', c: '#5b6650', desc: '' },
+  leather: { name: '가죽 재킷', kind: 'wear', slot: 'top', parts: ['body', 'arm'], w: 2.4, scratch: 0.6, bite: 0.38, dur: 100, icon: 'coat', c: '#4a3427', desc: '' },
+  vest: { name: '방검 조끼', kind: 'wear', slot: 'vest', parts: ['body'], w: 2.2, scratch: 0.6, bite: 0.5, dur: 100, icon: 'vest', c: '#39424a', desc: '' },
+  gloves: { name: '작업 장갑', kind: 'wear', slot: 'hand', parts: ['hand'], w: 0.2, scratch: 0.5, bite: 0.35, dur: 100, icon: 'glove', c: '#8a6a3c', desc: '' },
+  pants: { name: '작업 바지', kind: 'wear', slot: 'leg', parts: ['leg'], w: 1.0, scratch: 0.45, bite: 0.25, dur: 100, icon: 'pants', c: '#4d5866', desc: '' },
 };
 export const FIST = { name: '맨손', kind: 'melee', dmg: 18, reach: 1.05, time: 0.62, stam: 5, kb: 3.4, arc: 0.7, style: 'fist' };
 
@@ -60,7 +68,7 @@ export const RECIPES = [
 const T = {
   kitchen: [['tuna', 5, 1, 2], ['spam', 3, 1, 1], ['corn', 4, 1, 2], ['ramen', 6, 1, 3], ['snack', 3, 1, 2], ['knife', 3, 1, 1], ['bottle', 2, 1, 1], ['water', 3, 1, 1], ['cloth', 2, 1, 2]],
   fridge: [['water', 6, 1, 2], ['soda', 5, 1, 2], ['apple', 5, 1, 3], ['spam', 2, 1, 1], ['energy', 1, 1, 1]],
-  clothes: [['cloth', 10, 1, 4], ['backpack', 1.6, 1, 1], ['bat', 1.4, 1, 1], ['battery', 1, 1, 1], ['stick', 2, 1, 1]],
+  clothes: [['cloth', 10, 1, 4], ['backpack', 2.2, 1, 1], ['jumper', 2.4, 1, 1], ['leather', 0.7, 1, 1], ['pants', 2.4, 1, 1], ['scarf', 1.5, 1, 1], ['gloves', 0.8, 1, 1], ['bat', 1.4, 1, 1], ['battery', 1, 1, 1], ['stick', 2, 1, 1]],
   drawer: [['battery', 4, 1, 1], ['cloth', 4, 1, 2], ['pills', 2, 1, 1], ['tape', 2, 1, 1], ['choco', 2, 1, 2], ['nail', 3, 2, 6], ['ammo9', 0.4, 2, 5]],
   bath: [['bandage', 4, 1, 2], ['pills', 4, 1, 1], ['antiseptic', 3, 1, 1], ['cloth', 4, 1, 2], ['antibiotic', 0.5, 1, 1]],
   living: [['snack', 3, 1, 2], ['battery', 3, 1, 1], ['choco', 2, 1, 1], ['tape', 1, 1, 1], ['bat', 0.8, 1, 1], ['cloth', 2, 1, 1]],
@@ -68,16 +76,16 @@ const T = {
   cooler: [['water', 8, 1, 3], ['soda', 6, 1, 3], ['energy', 3, 1, 2]],
   register: [['choco', 3, 1, 2], ['battery', 4, 1, 2], ['bat', 1, 1, 1], ['pills', 1, 1, 1]],
   pharmacy: [['bandage', 7, 1, 3], ['sterile', 2, 1, 2], ['antiseptic', 6, 1, 2], ['pills', 7, 1, 2], ['antibiotic', 4, 1, 2], ['medkit', 1.6, 1, 1]],
-  police: [['ammo9', 6, 4, 10], ['baton', 4, 1, 1], ['battery', 3, 1, 2], ['bandage', 2, 1, 1], ['energy', 2, 1, 1]],
+  police: [['ammo9', 6, 4, 10], ['vest', 1.6, 1, 1], ['baton', 4, 1, 1], ['battery', 3, 1, 2], ['bandage', 2, 1, 1], ['energy', 2, 1, 1]],
   armory: [['pistol', 5, 1, 1], ['shotgun', 2.6, 1, 1], ['ammo9', 7, 8, 18], ['shell', 5, 4, 10], ['baton', 2, 1, 1]],
-  hardware: [['nail', 9, 6, 16], ['tape', 4, 1, 2], ['hammer', 3, 1, 1], ['crowbar', 2, 1, 1], ['axe', 1.5, 1, 1], ['battery', 2, 1, 2], ['stick', 3, 1, 2]],
+  hardware: [['nail', 9, 6, 16], ['gloves', 3, 1, 1], ['pants', 1.5, 1, 1], ['tape', 4, 1, 2], ['hammer', 3, 1, 1], ['crowbar', 2, 1, 1], ['axe', 1.5, 1, 1], ['battery', 2, 1, 2], ['stick', 3, 1, 2]],
   lumber: [['plank', 10, 2, 5], ['nail', 3, 4, 10], ['stick', 3, 1, 3]],
   crate: [['plank', 5, 1, 3], ['nail', 4, 4, 10], ['tape', 2, 1, 1], ['corn', 2, 1, 4], ['water', 2, 1, 3], ['crowbar', 0.8, 1, 1], ['cloth', 2, 1, 3], ['hikebag', 0.5, 1, 1]],
-  car: [['water', 3, 1, 1], ['cloth', 3, 1, 2], ['crowbar', 1.4, 1, 1], ['tape', 2, 1, 1], ['battery', 2, 1, 1], ['snack', 2, 1, 1], ['medkit', 0.5, 1, 1], ['hikebag', 0.8, 1, 1], ['bat', 0.8, 1, 1]],
+  car: [['water', 3, 1, 1], ['cloth', 3, 1, 2], ['crowbar', 1.4, 1, 1], ['tape', 2, 1, 1], ['battery', 2, 1, 1], ['snack', 2, 1, 1], ['medkit', 0.5, 1, 1], ['hikebag', 0.8, 1, 1], ['bat', 0.8, 1, 1], ['helmet', 0.9, 1, 1], ['gloves', 0.8, 1, 1]],
   trash: [['bottle', 4, 1, 2], ['cloth', 3, 1, 1], ['stick', 4, 1, 1], ['snack', 1, 1, 1], ['nail', 1, 1, 3]],
   camp: [['hikebag', 4, 1, 1], ['corn', 4, 1, 3], ['water', 4, 1, 2], ['axe', 2, 1, 1], ['battery', 2, 1, 1], ['shell', 1, 2, 5]],
-  zombie: [['cloth', 5, 1, 2], ['battery', 1, 1, 1], ['choco', 2, 1, 1], ['pills', 0.8, 1, 1], ['water', 1, 1, 1], ['knife', 0.5, 1, 1], ['nail', 1, 1, 4]],
-  zcop: [['ammo9', 7, 3, 8], ['baton', 3, 1, 1], ['pistol', 1.2, 1, 1], ['bandage', 2, 1, 1]],
+  zombie: [['cloth', 5, 1, 2], ['jumper', 0.4, 1, 1], ['pants', 0.4, 1, 1], ['battery', 1, 1, 1], ['choco', 2, 1, 1], ['pills', 0.8, 1, 1], ['water', 1, 1, 1], ['knife', 0.5, 1, 1], ['nail', 1, 1, 4]],
+  zcop: [['ammo9', 7, 3, 8], ['vest', 1.4, 1, 1], ['baton', 3, 1, 1], ['pistol', 1.2, 1, 1], ['bandage', 2, 1, 1]],
 };
 // 상자당 굴림 횟수 [최소, 최대]
 const ROLLS = { store: [2, 4], cooler: [2, 3], pharmacy: [2, 3], armory: [2, 3], hardware: [2, 3], lumber: [1, 2], crate: [1, 3], zombie: [0, 1], zcop: [1, 2], trash: [0, 1], camp: [2, 3], car: [0, 2] };
@@ -97,10 +105,11 @@ export function rollLoot(table, r) {
   }
   return out;
 }
-export const stackable = (id) => !['melee', 'gun', 'bag'].includes(ITEMS[id].kind);
+export const stackable = (id) => !['melee', 'gun', 'bag', 'wear'].includes(ITEMS[id].kind);
 export function makeItem(id, n = 1, r = Math.random) {
   const d = ITEMS[id], it = { id, n: stackable(id) ? n : 1 };
   if (d.kind === 'melee') it.dur = Math.ceil(d.dur * (0.55 + 0.45 * r()));
+  if (d.kind === 'wear') it.dur = Math.ceil(d.dur * (0.6 + 0.4 * r()));
   if (d.kind === 'gun') it.mag = Math.floor(r() * (d.mag + 1));
   return it;
 }
@@ -113,6 +122,12 @@ const I = {
   apple: '<path d="M12 8c3-3 8-1 7 5-1 5-4 8-7 7-3 1-6-2-7-7-1-6 4-8 7-5z" fill="{c}"/><path d="M12 8c0-2 1-4 3-5" stroke="#5a4a30" stroke-width="1.6" fill="none"/><path d="M8 11c-1 2 0 5 1 6" stroke="#fff3" fill="none"/>',
   bottle: '<path d="M10 2h4v4l2 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3z" fill="{c}"/><path d="M10 2h4v2.5h-4z" fill="#ddd9"/><path d="M8 12h8v5H8z" fill="#fff3"/>',
   soda: '<path d="M8 4h8l1 2v13l-1 2H8l-1-2V6z" fill="{c}"/><path d="M8 4h8l1 2H7z" fill="#b9bec0"/><path d="M7 14L17 9v3L7 17z" fill="#fff4"/>',
+  coat: '<path d="M8 3h8l5 4-1 7-3-1v8H7v-8l-3 1-1-7z" fill="{c}"/><path d="M12 4v17M8 3l4 4 4-4M9 15h2M13 15h2" stroke="#0006" fill="none"/>',
+  vest: '<path d="M7 3h3l2 3 2-3h3v6l2 2v10H5V11l2-2z" fill="{c}"/><path d="M7 12h4v3H7zM13 12h4v3h-4zM7 17h10v2H7z" fill="#0005"/>',
+  glove: '<path d="M7 11V5h2.4v5V3h2.4v7-6h2.4v7-4H17v9l-1 6H8l-4-8 1.6-1z" fill="{c}"/><path d="M8 18h8v2H8z" fill="#0005"/>',
+  pants: '<path d="M7 3h10l1 18h-4.5L12 9l-1.5 12H6z" fill="{c}"/><path d="M7 3h10v2.5H7z" fill="#0005"/>',
+  scarf: '<path d="M5 7c4-4 10-4 14 0l-1 5c-4 2-8 2-12 0z" fill="{c}"/><path d="M13 12l4-1 1 10h-4z" fill="{c}"/><path d="M6 9c4 2 8 2 12 0M14 18h4" stroke="#0005" fill="none"/>',
+  helmet: '<path d="M3 14C3 7 7 3 12 3s9 4 9 10v6H9l-1-4z" fill="{c}"/><path d="M10 9h10.5v5H11z" fill="#9fb0b8"/>',
   cloth: '<path d="M4 7l7-3 9 4-1 9-8 4-8-5z" fill="{c}"/><path d="M4 7l8 4 8-3M12 11l-1 10" stroke="#0005" fill="none"/>',
   bandage: '<ellipse cx="9" cy="12" rx="5" ry="7" fill="{c}"/><path d="M9 5h7c3 0 4 14 0 14H9" fill="{c}"/><ellipse cx="9" cy="12" rx="2" ry="3" fill="#0006"/><path d="M13 5.5c2 4 2 9 0 13" stroke="#0003" fill="none"/>',
   pill: '<rect x="7" y="7" width="10" height="14" rx="1.5" fill="{c}"/><rect x="6.5" y="3" width="11" height="4.5" rx="1" fill="#d6d6d0"/><rect x="7" y="11" width="10" height="6" fill="#e8e6dc99"/>',
