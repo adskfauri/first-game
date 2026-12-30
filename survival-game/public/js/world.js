@@ -275,7 +275,7 @@ export class World {
     // 시작 집은 첫날을 버틸 최소한을 보장한다
     const home = this.containers.filter((c) => c.b === 0);
     const put = (table, ...ids) => { const c = home.find((v) => v.table === table); if (c) for (const [id, n] of ids) if (!c.items.some((i) => i.id === id)) c.items.push(makeItem(id, n, r)); };
-    put('kitchen', ['tuna', 1]); put('fridge', ['water', 2], ['apple', 1]); put('clothes', ['cloth', 3]); put('bath', ['bandage', 1]); put('drawer', ['nail', 4]); put('living', ['plank', 2]);
+    put('kitchen', ['tuna', 1]); put('fridge', ['water', 2], ['apple', 1]); put('clothes', ['cloth', 3]); put('bath', ['bandage', 1]); put('drawer', ['nail', 4]); put('living', ['plank', 2], ['radio', 1]);
     // 바닥에 놓아 바로 보이게 하는 확정 아이템: 침대 옆 손전등, 거실 방망이
     const h = this.buildings[0];
     this.startDrops = [{ x: h.x + 2.9, y: h.y + 3.1, it: { id: 'flashlight', n: 1 } }, { x: h.x + 4.4, y: h.y + 5.6, it: { id: 'bat', n: 1, dur: 60 } }];

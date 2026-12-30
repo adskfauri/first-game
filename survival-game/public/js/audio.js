@@ -58,6 +58,11 @@ export class Audio {
       case 'glass': N(0.06, 0.9, 'highpass', 3200); for (let i = 0; i < 9; i++) T(R(2200, 5200), R(0.05, 0.16), R(0.03, 0.08), 'triangle', R(0, 0.35), R(1800, 4200)); N(0.4, 0.3, 'highpass', 4200, 1, 0.05); break;
       case 'shout': this.voice(R(210, 235), 0.42, 0.9, d, 300, 5); this.voice(R(205, 230), 0.4, 0.4, d, 190, 6); break;
       case 'hey': N(0.16, 0.16, 'bandpass', 1900, 2, 0, 2600); break;
+      case 'bellalarm': for (let i = 0; i < 18; i++) T(i % 2 ? 1870 : 2210, 0.1, 0.13, 'square', i * 0.13); break;
+      case 'farshot': for (const t of [0, 0.35, 0.6, 1.5]) { N(0.35, 0.5, 'lowpass', 420, 1, t, 90); T(70, 0.3, 0.3, 'sine', t, 35); } break;
+      case 'heli': for (let i = 0; i < 26; i++) N(0.07, 0.42, 'lowpass', 260, 1, i * 0.093, 90); break;
+      case 'radio': N(0.9, 0.12, 'bandpass', 2300, 2); T(880, 0.18, 0.1, 'sine', 0.15); T(880, 0.18, 0.1, 'sine', 0.45); T(660, 0.3, 0.1, 'sine', 0.75); break;
+      case 'powerdown': T(120, 1.6, 0.35, 'sawtooth', 0, 32); break;
       case 'hammer': T(R(620, 720), 0.06, 0.25, 'square', 0, 300); N(0.05, 0.6, 'bandpass', 2300, 2); T(110, 0.08, 0.5, 'sine', 0, 60); break;
       case 'search': for (let i = 0; i < 7; i++) N(R(0.05, 0.12), R(0.05, 0.16), 'bandpass', R(900, 3400), 1.2, i * 0.13 + R(0, 0.06)); break;
       case 'cloth': N(0.18, 0.14, 'bandpass', 1900, 0.7); N(0.14, 0.12, 'bandpass', 2500, 0.8, 0.16); break;

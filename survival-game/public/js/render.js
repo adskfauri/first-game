@@ -1,7 +1,8 @@
 // WebGL2 렌더러: 해/달 그림자, 손전등 그림자, 시야, 안개, 후처리.
+import { HELI } from './town.js';
 import { clamp, lerp, smooth, perspective, ortho, lookAt, mul, invert, trs, xf, ident, rng } from './util.js';
 import { buildHuman, pose, handMatrix, NB } from './human.js';
-import { buildWorldMeshes, doorMesh, boardMesh, paneMesh, itemMesh, HELD, STRIDE } from './mesh.js';
+import { buildWorldMeshes, doorMesh, boardMesh, paneMesh, heliMesh, rotorMesh, itemMesh, HELD, STRIDE } from './mesh.js';
 import { VS_WORLD, VS_SKIN, VS_FLAT, VS_POST, FS_DEPTH, FS_MAIN, FS_FLAT, FS_POST, FS_BRIGHT, FS_AO, VS_LIGHT, FS_LIGHT } from './shaders.js';
 import { FS_BAKE, FS_NORMAL, LAYERS, groundMap } from './materials.js';
 
@@ -121,7 +122,7 @@ export class Renderer {
     this.gmap = this.groundTex(world); await wait(); const m = buildWorldMeshes(world); progress(0.85); await wait();
     this.ground = this.staticVao(m.ground.v); this.chunks = m.chunks.map((c) => ({ x: c.x, y: c.y, ...this.staticVao(c.m.v), grass: this.staticVao(c.g.v) }));
     this.bmesh = m.buildings.map((b) => ({ walls: this.staticVao(b.walls.v), inside: this.staticVao(b.inside.v), roof: this.staticVao(b.roof.v) }));
-    this.door = this.staticVao(doorMesh().v); this.board = this.staticVao(boardMesh().v); this.panes = [0, 1].map((k) => [0, 1, 2].map((st) => this.staticVao(paneMesh(k, st).v))); this.items = { pack: this.staticVao(itemMesh('pack').v) }; for (const id of HELD) this.items[id] = this.staticVao(itemMesh(id).v);
+    this.door = this.staticVao(doorMesh().v); this.board = this.staticVao(boardMesh().v); this.heli = this.staticVao(heliMesh().v); this.rotor = this.staticVao(rotorMesh().v); this.panes = [0, 1].map((k) => [0, 1, 2].map((st) => this.staticVao(paneMesh(k, st).v))); this.items = { pack: this.staticVao(itemMesh('pack').v) }; for (const id of HELD) this.items[id] = this.staticVao(itemMesh(id).v);
     progress(1);
   }
   /** 불러오는 동안 모든 물건을 한 번씩 그려 둔다. 처음 보는 건물·무기·불빛에서 드라이버가 준비하느라 멈칫하지 않게 한다 */
@@ -195,6 +196,7 @@ export class Renderer {
       if (!near(w.cx, w.cy, R + 1)) continue; w.shake = Math.max(0, w.shake - dt * 4); const v = w.d === 'v', j = w.shake ? Math.sin(g.now * 70) * w.shake * 0.04 : 0, base = v ? Math.PI / 2 : 0;
       models.push({ m: this.panes[w.sill < 0.9 ? 1 : 0][w.st], mat: trs(w.x + (v ? j : 0), w.y + (v ? 0 : j), 0, 0, 0, base), b: w.b, indoor: 0.4 });
     }
+    if (g.heli && (all || near(g.heli.x, g.heli.y, R + 8))) { const q = g.heli, z = HELI.height; models.push({ m: this.heli, mat: trs(q.x, q.y, z, 0, 0.12, q.a), hit: 0 }, { m: this.rotor, mat: trs(q.x, q.y, z, 0, 0, g.now * 23), hit: 0 }); }
     return { chars, models };
   }
   /** 지붕을 걷고 벽을 낮출 건물: 들어가 있는 곳, 나와 카메라 사이를 가로막은 곳, 바로 앞에서 들여다보는 곳 */

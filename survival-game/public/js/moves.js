@@ -2,6 +2,7 @@
 import { clamp, angDiff } from './util.js';
 import * as WD from './wounds.js';
 import * as MD from './moods.js';
+import { trip } from './town.js';
 
 /** 발로 밟기. 무기가 닳지 않고 넘어진 놈에게만 통한다 */
 export const STOMP = { name: '밟기', kind: 'melee', dmg: 42, reach: 0.85, time: 0.8, stam: 9, kb: 0.4, arc: 1.25, style: 'stomp' };
@@ -39,11 +40,11 @@ export function hopping(g, dt) {
 
 // ── 창문 ──
 const mark = (g, w) => { w.ch = 1; g.flow = null; g.emit('win'); };
-export function openWin(g, w) { if (w.st || w.boards) return; w.st = 1; mark(g, w); g.sfx('door', w.cx, w.cy); g.noise(w.cx, w.cy, 3, 0.25); }
+export function openWin(g, w) { if (w.st || w.boards) return; w.st = 1; mark(g, w); trip(g, w.b); g.sfx('door', w.cx, w.cy); g.noise(w.cx, w.cy, 3, 0.25); }
 export function closeWin(g, w) { if (w.st !== 1) return; w.st = 0; mark(g, w); g.sfx('doorclose', w.cx, w.cy); g.noise(w.cx, w.cy, 2.5, 0.2); }
 /** 유리를 깬다. 소리가 크다 */
 export function breakWin(g, w, hot = false) {
-  if (w.st === 2) return; w.st = 2; w.hp = 0; mark(g, w); g.sfx('glass', w.cx, w.cy, 1.4); g.noise(w.cx, w.cy, WIN_NOISE, 0.6, hot);
+  if (w.st === 2) return; w.st = 2; w.hp = 0; mark(g, w); trip(g, w.b); g.sfx('glass', w.cx, w.cy, 1.4); g.noise(w.cx, w.cy, WIN_NOISE, 0.6, hot);
   for (let i = 0; i < 14; i++) g.part(w.cx, w.cy, w.sill + g.r() * 0.9, { c: [0.45, 0.52, 0.55], v: 2, s: 0.035, T: 0.7 });
 }
 /** 휘둘러 닿는 닫힌 창 */

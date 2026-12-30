@@ -295,6 +295,13 @@ export function paneMesh(shop, st) {
   for (const [x0, x1] of [[0.1, 0.48], [0.52, 0.9]]) { m.box(x0, -0.006, mid, x1, 0.006, z1 - 0.04, g, M.glass); if (st) m.box(x0, 0.03, mid + 0.06, x1, 0.042, z1 - 0.02, g, M.glass); else m.box(x0, -0.006, z0, x1, 0.006, mid, g, M.glass); }
   if (st) m.box(0.08, 0.02, mid + 0.01, 0.92, 0.055, mid + 0.07, wf, M.wood); else m.box(0.08, -0.02, z0, 0.92, 0.02, z0 + 0.04, wf, M.wood); return m;
 }
+/** 헬리콥터 몸통(+x가 앞)과 날개 */
+export function heliMesh() {
+  const m = new Mesh(), g = c(0.09, 0.11, 0.07), k = c(0.03, 0.03, 0.03);
+  m.box(-1.6, -0.85, -0.8, 1.9, 0.85, 0.9, g, M.metal, 0.35).box(1.5, -0.7, -0.6, 2.7, 0.7, 0.45, c(0.05, 0.07, 0.08), M.glass, 0.3).box(-6.2, -0.18, 0.1, -1.5, 0.18, 0.55, g, M.metal, 0.1).box(-6.5, -0.07, 0.1, -5.8, 0.07, 1.6, g, M.metal).box(-0.35, -0.35, 0.9, 0.35, 0.35, 1.25, k, M.metal);
+  for (const s of [-1, 1]) m.box(-1.6, s * 1 - 0.06, -1.35, 2, s * 1 + 0.06, -1.23, k, M.metal).box(-0.9, s * 0.85 - 0.05, -1.3, -0.8, s * 0.85 + 0.05, -0.7, k, M.metal).box(1, s * 0.85 - 0.05, -1.3, 1.1, s * 0.85 + 0.05, -0.7, k, M.metal); return m;
+}
+export function rotorMesh() { const m = new Mesh(), k = c(0.03, 0.03, 0.03); m.box(-5.2, -0.16, 1.27, 5.2, 0.16, 1.31, k, M.metal).box(-0.16, -5.2, 1.27, 0.16, 5.2, 1.31, k, M.metal); return m; }
 export function boardMesh() { const m = new Mesh(); m.box(-0.62, -0.02, -0.09, 0.62, 0.02, 0.09, c(0.4, 0.28, 0.17), M.wood, 0.008); for (const s of [-0.52, 0.52]) m.cyl([s, -0.03, 0], [s, 0.03, 0], 0.014, 0.014, STEEL, M.metal, 6); return m; }
 /** 무기·아이템: 손잡이가 원점, +x로 뻗는다 (총은 총구가 +x, 위가 +z) */
 export function itemMesh(id) {

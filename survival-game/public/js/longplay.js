@@ -3,6 +3,7 @@
 import { rng, clamp } from './util.js';
 import { W } from './world.js';
 import { ITEMS, rollLoot, makeItem } from './items.js';
+import { siren } from './town.js';
 
 export const PERKS = {
   pack: ['짐꾼', '무게 한도 +2kg'], arm: ['완력', '근접 피해 +7%'], lung: ['지구력', '기력 소모 -7%'], hand: ['손재주', '수색·제작·판자 시간 -8%'], foot: ['발소리', '이동 소음 반경 -7%'], heal: ['회복력', '치료·자연 회복 +10%'],
@@ -104,7 +105,7 @@ export function startEvent(g, type) {
   if (type === 'red') g.note('하늘이 붉다. 오늘 밤은 평소보다 훨씬 많은 무리가 온다');
 }
 /** 자동차 경보: 지금 있는 곳의 좀비를 다른 데로 끌어낸다. 위험이자 기회 */
-function carAlarm(g) { const L = g.world.furniture.filter((f) => f.kind === 'car' && !f.burnt && Math.hypot(f.cx - g.p.x, f.cy - g.p.y) > 16 && Math.hypot(f.cx - g.p.x, f.cy - g.p.y) < 45); if (!L.length) return; const f = g.r.pick(L); g.noise(f.cx, f.cy, 26, 0.6, true); g.sfx('alarm', f.cx, f.cy, 3); g.note('어딘가에서 차 경보가 울린다. 놈들이 그쪽으로 몰린다'); }
+function carAlarm(g) { const L = g.world.furniture.filter((f) => f.kind === 'car' && !f.burnt && Math.hypot(f.cx - g.p.x, f.cy - g.p.y) > 16 && Math.hypot(f.cx - g.p.x, f.cy - g.p.y) < 45); if (!L.length) return; const f = g.r.pick(L); siren(g, 'car', f.cx, f.cy); g.note('어딘가에서 차 경보가 울린다. 놈들이 그쪽으로 몰린다'); }
 
 function refill(g, c, rolls) { const bt = g.world.buildings[c.b]?.type; let t = c.table; if (t === 'crate' && bt === 'conv') t = 'store'; if (t === 'armory') t = 'police'; let L = rollLoot(t, g.r); while (L.length > rolls) L.splice(Math.floor(g.r() * L.length), 1); for (const i of L) if (i.n > 1) i.n = Math.ceil(i.n * 0.6); if (!L.length) return false; c.items = L; c.searched = false; c.re = 1; delete c.sd; return true; }
 export const RESTOCK = 9, NEST_MAX = 7; // 하루 최대 재보급 상자 수, 둥지 하나가 다시 채우는 상자 수
@@ -125,7 +126,7 @@ export function update(g, h) {
     const n = restock(g); for (const t of P) if (t !== 'alarm') startEvent(g, t);
     if (n && d % 2) g.note('밤사이 누군가 다녀간 듯, 몇 곳에 물건이 다시 보인다');
     if (g.base.garden && (d - g.base.garden) % 2 === 0) { let k = 0; for (let i = 0; i < 3; i++) if (deliver(g, 'potato', 6)) k++; if (k) g.note(`텃밭에서 감자 ${k}개를 거뒀다 (냉장고)`); }
-    if (d === 5) g.note('수도가 끊겼다. 빗물이나 생수를 구해야 한다'); if (d === 7) g.note('가로등이 모두 꺼졌다'); g.emit('save');
+    g.emit('save');
   }
   if (hr >= 13 && hr < 17 && g.alDay < d) { g.alDay = d; if (plan(g.seed, d).includes('alarm')) carAlarm(g); }
   if (g.base.rain) { g.base.w = (g.base.w ?? 0) + h * (0.03 + g.rain * 0.75); if (g.base.w >= 1) { g.base.w = 0; deliver(g, 'water', 6); } }

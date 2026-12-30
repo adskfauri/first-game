@@ -43,6 +43,7 @@ export const ITEMS = {
   stick: { name: '긴 막대', kind: 'mat', w: 0.6, icon: 'stick', c: '#6e5a3e', desc: '빗자루 자루나 나뭇가지.' },
   flashlight: { name: '손전등', kind: 'tool', w: 0.3, icon: 'torch', c: '#4a4f54', desc: 'F 또는 손전등 버튼으로 켠다. 밤에는 좀비 눈에도 띈다.' },
   battery: { name: '건전지', kind: 'tool', w: 0.1, charge: 60, icon: 'battery', c: '#5e6b4a', desc: '손전등을 60% 충전한다.' },
+  radio: { name: '휴대 라디오', kind: 'tool', w: 0.4, icon: 'radio', c: '#6a5f4a', desc: '손으로 감아 켠다. 단수·단전·헬리콥터 같은 긴급방송을 이틀 앞까지 듣는다.' },
   comic: { name: '만화책', kind: 'fun', w: 0.2, once: 1, time: 5, doing: '만화책 보는 중', done: '잠깐 다른 세상에 다녀왔다', bored: -45, stress: -18, sad: -10, icon: 'book', c: '#7a4b58', desc: '지루함과 스트레스를 덜어 준다. 한 번 보면 다 본다.' },
   towel: { name: '수건', kind: 'fun', w: 0.3, time: 2.2, doing: '몸 닦는 중', done: '물기를 닦아 냈다', wet: -55, icon: 'cloth', c: '#7d9aa3', desc: '젖은 몸을 닦는다. 여러 번 쓴다.' },
   backpack: { name: '배낭', kind: 'bag', w: 0.8, cap: 14, ease: 0.75, slots: 8, icon: 'bag', c: '#4f5a48', desc: '14kg까지 75% 가볍게 든다. 칸 +8.' },
@@ -74,7 +75,7 @@ const T = {
   clothes: [['cloth', 10, 1, 4], ['backpack', 2.2, 1, 1], ['jumper', 2.4, 1, 1], ['leather', 0.7, 1, 1], ['pants', 2.4, 1, 1], ['scarf', 1.5, 1, 1], ['gloves', 0.8, 1, 1], ['bat', 1.4, 1, 1], ['battery', 1, 1, 1], ['stick', 2, 1, 1]],
   drawer: [['battery', 4, 1, 1], ['cloth', 4, 1, 2], ['pills', 2, 1, 1], ['tape', 2, 1, 1], ['choco', 2, 1, 2], ['nail', 3, 2, 6], ['comic', 2, 1, 1], ['ammo9', 0.4, 2, 5]],
   bath: [['bandage', 4, 1, 2], ['pills', 4, 1, 1], ['antiseptic', 3, 1, 1], ['cloth', 4, 1, 2], ['towel', 2.5, 1, 1], ['antibiotic', 0.5, 1, 1]],
-  living: [['snack', 3, 1, 2], ['battery', 3, 1, 1], ['choco', 2, 1, 1], ['tape', 1, 1, 1], ['bat', 0.8, 1, 1], ['comic', 3, 1, 1], ['cloth', 2, 1, 1]],
+  living: [['snack', 3, 1, 2], ['battery', 3, 1, 1], ['choco', 2, 1, 1], ['tape', 1, 1, 1], ['bat', 0.8, 1, 1], ['comic', 3, 1, 1], ['radio', 1, 1, 1], ['cloth', 2, 1, 1]],
   store: [['ramen', 6, 1, 4], ['tuna', 5, 1, 3], ['spam', 4, 1, 2], ['corn', 4, 1, 3], ['snack', 6, 1, 4], ['choco', 5, 1, 3], ['battery', 1.5, 1, 2]],
   cooler: [['water', 8, 1, 3], ['soda', 6, 1, 3], ['energy', 3, 1, 2]],
   register: [['choco', 3, 1, 2], ['battery', 4, 1, 2], ['bat', 1, 1, 1], ['pills', 1, 1, 1]],
@@ -120,6 +121,7 @@ export function makeItem(id, n = 1, r = Math.random) {
 // ── 아이콘: 24x24 SVG. {c}는 아이템 색 ──
 const I = {
   book: '<path d="M5 4l12-1.500 2 17L7 21z" fill="{c}"/><path d="M7 21l-2-17 1.500-.2 2 17z" fill="#0005"/><path d="M9.500 7l6-.8.4 4-6 .8zM10.300 14l5.500-.7" stroke="#fff6" stroke-width="1.300" fill="#fff2"/>',
+  radio: '<rect x="3" y="8" width="18" height="12" rx="1.500" fill="{c}"/><circle cx="8.500" cy="14" r="3.600" fill="#0007"/><path d="M14 11.500h5M14 14h5" stroke="#e6d9a8" stroke-width="1.300"/><circle cx="15.500" cy="17" r="1.100" fill="#ddd"/><path d="M6 8L16 2.500" stroke="#aaa" stroke-width="1.300"/>',
   can: '<ellipse cx="12" cy="6" rx="6" ry="2.2" fill="#aab0b2"/><path d="M6 6v12c0 1.3 2.7 2.3 6 2.3s6-1 6-2.3V6c0 1.2-2.7 2.2-6 2.2S6 7.2 6 6z" fill="{c}"/><path d="M6 11c2 1.5 10 1.5 12 0v4c-2 1.5-10 1.5-12 0z" fill="#0004"/>',
   pack: '<path d="M6 4l12 1-1 15-11-1z" fill="{c}"/><path d="M6 4l12 1v2L6 6zM6 17l11 1v2L6 19z" fill="#fff3"/><path d="M8 9l7 1-1 5-6-1z" fill="#0005"/>',
   bar: '<path d="M3 14L17 5l4 5L7 19z" fill="{c}"/><path d="M3 14l4-2.5 4 5L7 19z" fill="#b9a16d"/>',
