@@ -3,7 +3,7 @@ import { ITEMS, RECIPES, iconSvg } from './items.js';
 import { BASE, PERKS, PERK_MAX, canBuild, build, learn, forecast } from './longplay.js';
 import { W, H, ROADS, ROAD_W } from './world.js';
 import { clamp } from './util.js';
-import { glyph, skin } from './skin.js';
+import { glyph } from './skin.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
@@ -22,7 +22,7 @@ const TIP = { bleed: '출혈은 멈추지 않는다. 붕대를 핫바에 두고 
 
 export class UI {
   constructor(api) { this.api = api; this.panel = null; this.loot = null; this.tab = 'bag'; this.thr = []; this.hudT = 0; const h = $('#hot'); for (let i = 0; i < 5; i++) { const b = el(`<button type="button" class="slot"><i>${i + 1}</i><span></span><b></b></button>`); b.addEventListener('pointerdown', (e) => { e.preventDefault(); api.act('hot' + i); }); h.append(b); } this.slots = [...h.children];
-    grain(); skin(); for (const b of document.querySelectorAll('#btns button')) b.innerHTML = `${glyph(b.dataset.act === 'attack' ? 'fist' : b.dataset.act)}<span>${b.textContent}</span>`; $('#clockbox button').innerHTML = glyph('pause'); for (const k of ['hp', 'stam', 'food', 'water']) { const e = $(`.st.${k} span`); e.setAttribute('aria-label', e.textContent); e.innerHTML = glyph(k); e.parentElement.append(el(`<b id="n-${k}"></b>`)); }
+    grain(); for (const b of document.querySelectorAll('#btns button')) b.innerHTML = `${glyph(b.dataset.act === 'attack' ? 'fist' : b.dataset.act)}<span>${b.textContent}</span>`; $('#clockbox button').innerHTML = glyph('pause'); for (const k of ['hp', 'stam', 'food', 'water']) { const e = $(`.st.${k} span`); e.setAttribute('aria-label', e.textContent); e.innerHTML = glyph(k); e.parentElement.append(el(`<b id="n-${k}"></b>`)); }
     for (const b of document.querySelectorAll('[data-info]')) b.onclick = () => { $('.info').dataset.show = b.dataset.info; for (const v of document.querySelectorAll('[data-info]')) v.setAttribute('aria-pressed', v === b); };
     for (let i = 0; i < 8; i++) { const t = el('<div class="threat"></div>'); $('#threats').append(t); this.thr.push(t); }
     $('#close').onclick = () => this.close(); $('#ppause').onclick = () => api.act('pause'); $('#panel').addEventListener('click', (e) => { if (e.target.id === 'panel') this.close(); }); for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { this.tab = b.dataset.tab; this.loot = null; this.draw(); };
