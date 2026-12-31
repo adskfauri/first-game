@@ -222,7 +222,7 @@ export class Game {
   noise(x, y, r, vis = 0.5, hot = false) {
     r *= this.night ? 1.25 : 1; r *= 1 - this.rain * 0.25; this.ring(x, y, r, vis, hot || r > 12); this.lastNoise = { x, y, r, t: this.now };
     for (const z of this.zombies) {
-      if (z.st === 'chase' || z.st === 'bash' || z.patrol && r < 6) continue; const d = Math.hypot(z.x - x, z.y - y); if (d > r || !ZB.hears(this, z, x, y, d, r, hot)) continue;
+      if (z.st === 'chase' || z.st === 'bash' || z.patrol && r < 6 || z.st === 'knock' && r < 8) continue; const d = Math.hypot(z.x - x, z.y - y); if (d > r || !ZB.hears(this, z, x, y, d, r, hot)) continue;
       z.st = 'investigate'; z.wake = 'noise'; const e = Math.min(3, d * 0.12); z.tx = x + this.r.range(-e, e); z.ty = y + this.r.range(-e, e); z.lost = 14; if (z.first) z.t = 0;
     }
   }

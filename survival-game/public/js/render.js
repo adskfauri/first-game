@@ -3,7 +3,9 @@ import { HELI } from './town.js';
 import { clamp, lerp, smooth, perspective, ortho, lookAt, mul, invert, trs, xf, ident, rng } from './util.js';
 import { buildHuman, pose, handMatrix, NB } from './human.js';
 import { buildWorldMeshes, doorMesh, boardMesh, paneMesh, heliMesh, rotorMesh, curtainMesh, rainMesh, genMesh, itemMesh, HELD, STRIDE } from './mesh.js';
-import { VS_WORLD, VS_SKIN, VS_FLAT, VS_POST, FS_DEPTH, FS_MAIN, FS_FLAT, FS_POST, FS_BRIGHT, FS_AO, VS_LIGHT, FS_LIGHT } from './shaders.js';
+import * as WT from './wet.js';
+import { ROADS, ROAD_W } from './world.js';
+import { FS_MIRROR, VS_WORLD, VS_SKIN, VS_FLAT, VS_POST, FS_DEPTH, FS_MAIN, FS_FLAT, FS_POST, FS_BRIGHT, FS_AO, VS_LIGHT, FS_LIGHT } from './shaders.js';
 import { FS_BAKE, FS_NORMAL, LAYERS, groundMap } from './materials.js';
 
 const SIGNS = [['행복편의점', '#1d5a46', '#e8e2cf'], ['온누리약국', '#e3dfd2', '#1f6b3a'], ['할매국밥', '#6b1f17', '#eadfb8'], ['마지막동 파출소', '#1e3358', '#e6e6e0'], ['튼튼철물', '#c08a1e', '#1c1a18'], ['제2 물류창고', '#3a4247', '#d8d4c8'], ['24시마트', '#7a2320', '#f0e8d0'], ['', '#222', '#222']];
@@ -26,12 +28,12 @@ export class Renderer {
     const gl = (this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }));
     if (!gl) throw new Error('WebGL2');
     this.q = { ...QUALITY[quality] }; this.scale = 1; this.auto = 1; this.ms = 4; this.fx = this.q.n > 0; const n = this.q.n; // fx: 번짐·선명도·차폐. 프레임이 떨어지면 해상도보다 먼저 끈다
-    this.prog = { world: this.program(VS_WORLD, FS_MAIN(n)), skin: this.program(VS_SKIN, FS_MAIN(n)), dworld: this.program(VS_WORLD, FS_DEPTH), dskin: this.program(VS_SKIN, FS_DEPTH), flat: this.program(VS_FLAT, FS_FLAT), light: this.program(VS_LIGHT, FS_LIGHT), post: this.program(VS_POST, FS_POST(n)), ...(n > 0 && { bright: this.program(VS_POST, FS_BRIGHT) }), ...(n > 1 && { ao: this.program(VS_POST, FS_AO) }) };
+    this.prog = { world: this.program(VS_WORLD, FS_MAIN(n)), skin: this.program(VS_SKIN, FS_MAIN(n)), dworld: this.program(VS_WORLD, FS_DEPTH), dskin: this.program(VS_SKIN, FS_DEPTH), flat: this.program(VS_FLAT, FS_FLAT), light: this.program(VS_LIGHT, FS_LIGHT), post: this.program(VS_POST, FS_POST(n)), ...(n > 0 && { bright: this.program(VS_POST, FS_BRIGHT), mworld: this.program(VS_WORLD, FS_MIRROR), mskin: this.program(VS_SKIN, FS_MIRROR) }), ...(n > 1 && { ao: this.program(VS_POST, FS_AO) }) };
     this.noise = this.noiseTex(); this.sign = this.signTex();
     this.vis = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.vis); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 256, 1, 0, gl.RED, gl.FLOAT, null); this.texp(gl.LINEAR, gl.LINEAR, gl.REPEAT, gl.CLAMP_TO_EDGE);
     this.visData = new Float32Array(256);
     this.sunMap = this.depthMap(this.q.sun); this.flashMap = this.depthMap(this.q.fl); this.lightTex(); this.inK = 0; this.pan = [0, 0]; this.lean = [0, 0]; this.open = new Map(); this.trail = [];
-    this.zoom = 1; this.cam = { x: 0, y: 0 }; this.shake = 0; this.pool = []; this.reveal = new Map();
+    this.zoom = this.zoomTo = 1; this.cam = { x: 0, y: 0 }; this.shake = 0; this.pool = []; this.reveal = new Map();
     this.dyn = this.dynBuf(8); this.bufs = [new Buf(), new Buf(), new Buf(), new Buf()]; this.spot = this.spotBuf(); this.decal = { ...this.staticVao(new Float32Array(0)), n: 0, ver: -1 };
     this.emptyVao = gl.createVertexArray(); this.bake();
   }
@@ -80,10 +82,10 @@ export class Renderer {
   lightPass(g) {
     const gl = this.gl, P = this.prog.light, H = this.ext + 5, px = (2 * H) / this.lm.s, cx = Math.round(this.cam.x / px) * px, cy = Math.round(this.cam.y / px) * px, N = 56, now = performance.now(); this.lmv = [cx, cy, 1 / H, this.lm.k];
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.lm.f); gl.viewport(0, 0, this.lm.s, this.lm.s); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(P.p); gl.uniform4fv(P.u.uLM, this.lmv); gl.bindVertexArray(this.dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn.vb);
-    this.lit = g.lights().filter((l) => Math.abs(l.x - cx) < H + l.r && Math.abs(l.y - cy) < H + l.r).slice(0, MAX_LIGHTS); if (this.fans.size > 60) this.fans.clear();
-    for (const l of this.lit) {
-      const key = l.halo ? l.x + ',' + l.y : null; let c = key && this.fans.get(key);
-      if (!c || now - c.t > 350) { const v = new Float32Array((N + 2) * 8); v[0] = l.x; v[1] = l.y; for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28319, d = Math.min(l.r, g.world.ray(l.x, l.y, Math.cos(a), Math.sin(a), l.r) + 0.3), o = (i + 1) * 8; v[o] = l.x + Math.cos(a) * d; v[o + 1] = l.y + Math.sin(a) * d; } c = { v, t: now }; if (key) this.fans.set(key, c); }
+    this.lit = g.lights().filter((l) => Math.abs(l.x - cx) < H + l.r && Math.abs(l.y - cy) < H + l.r).slice(0, MAX_LIGHTS); if (this.fans.size > 120) this.fans.clear(); const base = this.lit.length, more = WT.spill(g, cx, cy, H, (b) => this.reveal.get(b) > 0).slice(0, [4, 10, 16][this.q.n]);
+    for (const l of [...this.lit, ...more]) {
+      const key = l.halo || l.fix ? l.x + ',' + l.y : null; let c = key && this.fans.get(key);
+      if (!c || now - c.t > (l.fix ? 1500 : 350)) { const v = new Float32Array((N + 2) * 8); v[0] = l.x; v[1] = l.y; for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28319, d = Math.min(l.r, g.world.ray(l.x, l.y, Math.cos(a), Math.sin(a), l.r) + 0.3), o = (i + 1) * 8; v[o] = l.x + Math.cos(a) * d; v[o + 1] = l.y + Math.sin(a) * d; } c = { v, t: now }; if (key) this.fans.set(key, c); }
       gl.uniform4f(P.u.uL, l.x, l.y, l.z, l.r); gl.uniform3fv(P.u.uC, l.c); gl.bufferData(gl.ARRAY_BUFFER, c.v, gl.STREAM_DRAW); gl.drawArrays(gl.TRIANGLE_FAN, 0, N + 2);
     }
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
@@ -134,12 +136,13 @@ export class Renderer {
     const base = Math.min(window.devicePixelRatio || 1, this.q.dpr), dpr = base * Math.min(1, Math.sqrt(this.q.max / (w * h * base * base))) * this.scale * this.auto, W = Math.max(2, Math.round(w * dpr)), H = Math.max(2, Math.round(h * dpr));
     this.cssW = w; this.cssH = h; if (this.w === W && this.h === H) return;
     const gl = this.gl; this.w = this.cv.width = W; this.h = this.cv.height = H;
-    if (this.fb) { gl.deleteFramebuffer(this.fb); gl.deleteFramebuffer(this.fbTex); gl.deleteTexture(this.tex); gl.deleteRenderbuffer(this.rbC); gl.deleteRenderbuffer(this.rbD); for (const k of ['bloom', 'aoT', 'dep']) if (this[k]) gl.deleteTexture(this[k]); for (const k of ['bloomF', 'aoF']) if (this[k]) gl.deleteFramebuffer(this[k]); }
+    if (this.fb) { gl.deleteFramebuffer(this.fb); gl.deleteFramebuffer(this.fbTex); gl.deleteTexture(this.tex); gl.deleteRenderbuffer(this.rbC); gl.deleteRenderbuffer(this.rbD); for (const k of ['bloom', 'aoT', 'dep', 'mir']) if (this[k]) gl.deleteTexture(this[k]); for (const k of ['bloomF', 'aoF', 'mirF']) if (this[k]) gl.deleteFramebuffer(this[k]); if (this.mirD) gl.deleteRenderbuffer(this.mirD); }
     this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H); this.texp(gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE);
     this.fbTex = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbTex); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
     if (this.q.n > 1) { this.dep = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.dep); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, W, H); this.texp(gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.dep, 0); }
     const small = (w2, h2, lv, fmt) => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, lv, fmt, w2, h2); this.texp(lv > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return [t, f]; };
     if (this.q.n) { const bw = (this.bw = Math.max(1, W >> 2)), bh = (this.bh = Math.max(1, H >> 2)); [this.bloom, this.bloomF] = small(bw, bh, Math.min(5, Math.floor(Math.log2(Math.max(bw, bh))) + 1), gl.RGBA8); }
+    if (this.q.n) { const k = this.q.n > 1 ? 2 : 3, mw = (this.mw = Math.max(1, Math.round(W / k))), mh = (this.mh = Math.max(1, Math.round(H / k))); [this.mir, this.mirF] = small(mw, mh, Math.min(5, Math.floor(Math.log2(Math.max(mw, mh))) + 1), gl.RGBA8); this.mirD = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.mirD); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, mw, mh); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.mirD); }
     if (this.q.n > 1) { this.aw = Math.max(1, W >> 1); this.ah = Math.max(1, H >> 1); [this.aoT, this.aoF] = small(this.aw, this.ah, 1, gl.R8); }
     this.fb = gl.createFramebuffer(); this.rbC = gl.createRenderbuffer(); this.rbD = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.rbC); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, Math.min(this.q.msaa, this.ms), gl.RGBA8, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.rbC);
@@ -194,7 +197,7 @@ export class Renderer {
     }
     for (const w of g.world.wins) {
       if (!near(w.cx, w.cy, R + 1)) continue; w.shake = Math.max(0, w.shake - dt * 4); const v = w.d === 'v', j = w.shake ? Math.sin(g.now * 70) * w.shake * 0.04 : 0, base = v ? Math.PI / 2 : 0;
-      models.push({ m: this.panes[w.sill < 0.9 ? 1 : 0][w.st], mat: trs(w.x + (v ? j : 0), w.y + (v ? 0 : j), 0, 0, 0, base), b: w.b, indoor: 0.4 });
+      models.push({ m: this.panes[w.sill < 0.9 ? 1 : 0][w.st], mat: trs(w.x + (v ? j : 0), w.y + (v ? 0 : j), 0, 0, 0, base), b: w.b, indoor: 0.4, glow: WT.winGlow(g, w), look: WT.winLook(w) + (w.sill < 0.9 ? 10 : 0) });
       if (w.cur) { const f = v ? inB(w.x - 0.5, w.cy) === w.b : inB(w.cx, w.y + 0.5) === w.b; models.push({ m: this.curt[w.sill < 0.9 ? 1 : 0][w.cur - 1], mat: trs(w.x + (v || f ? 0 : 1), w.y + (v && !f ? 1 : 0), 0, 0, 0, base + (f ? 0 : Math.PI)), b: w.b, indoor: 0.6 }); }
       for (let i = 0; i < w.boards; i++) { const s = (w.sill < 0.9 ? [0.9, 1.5, 1.95, 1.2] : [1.15, 1.6, 1.85, 1.38])[i], crack = i === w.boards - 1 ? g.boardStage(w) / 3 : 0; for (const o of [-0.075, 0.075]) models.push({ m: this.board, mat: trs(w.cx + (v ? o + j : 0), w.cy + (v ? 0 : o + j), s, 0, [0.07, -0.1, 0.05, 0.16][i], base), b: w.b, crack, indoor: 0.5, hit: w.shake * 0.12 }); }
     }
@@ -221,8 +224,21 @@ export class Renderer {
   }
   floorZ(g, x, y) { const w = g.world; if (w.buildingAt(x, y) >= 0) return 0.06; if (w.isRoad(x, y)) return 0.012; return w.isRoad(x - 1.5, y) || w.isRoad(x + 1.5, y) || w.isRoad(x, y - 1.5) || w.isRoad(x, y + 1.5) ? 0.07 : 0; } // 보도는 7cm 높다
 
+  /** 길에 고인 물에 비칠 장면을 뒤집어 그린다. 길이 보일 때만, 그림자 없이 작게 */
+  mirror(g, L, boxes, chunks, chars, models) {
+    const gl = this.gl, P = this.prog, E = this.ext, c = this.cam, near = this.all || ROADS.some((a) => a < c.x + E && a + ROAD_W > c.x - E || a < c.y + E && a + ROAD_W > c.y - E); this.mirK = 0; if (!this.fx || !this.q.n || !near) return; this.mirK = 1;
+    const M = ident(); M[10] = -1; M[14] = 0.024; const vp = mul(this.vp, M), sky = L.amb.map((v) => Math.sqrt(clamp(v * 0.55, 0, 1)));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.mirF); gl.viewport(0, 0, this.mw, this.mh); gl.clearColor(...sky, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); [this.sign, this.lm.t[0]].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.activeTexture(gl.TEXTURE0);
+    const set = (pr) => { const u = pr.u; gl.useProgram(pr.p); gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform1i(u.uSign, 0); gl.uniform1i(u.uLA, 1); gl.uniform4fv(u.uLM, this.lmv); gl.uniform3fv(u.uSunDir, L.dir); gl.uniform3fv(u.uSunCol, L.sun); gl.uniform3fv(u.uAmb, L.amb); gl.uniform1f(u.uGlow, 0); gl.uniform1f(u.uStyle, 0); return u; };
+    let u = set(P.mworld); gl.uniformMatrix4fv(u.uModel, false, I); for (const { m, b } of boxes) { gl.uniform1f(u.uGlow, b.sign !== undefined ? WT.signGlow(g, b) : 0); this.draw(m.walls); this.draw(m.roof); } gl.uniform1f(u.uGlow, 0); for (const k of chunks) this.draw(k);
+    for (const m of models) { gl.uniform1f(u.uGlow, m.glow ?? 0); gl.uniform1f(u.uStyle, m.look ?? 0); gl.uniformMatrix4fv(u.uModel, false, m.mat); this.draw(m.m); }
+    u = set(P.mskin); for (const k of chars) { if (k.fade < 0.4 || k.indoor) continue; gl.uniformMatrix4fv(u.uBones, false, k.flat); gl.uniform3fv(u.uColors, k.colors); const h = this.humans[k.v].low; gl.bindVertexArray(h.vao); gl.drawElements(gl.TRIANGLES, h.n, gl.UNSIGNED_SHORT, 0); }
+    // 가로등과 불꽃
+    const B = this.bufs[3]; B.n = 0; for (const l of this.lit) if (l.halo) { const k = l.c.map((v) => v * 0.5); B.add(l.x, l.y, l.z, ...k, 0.5, 1.5); B.add(l.x, l.y, l.z + 0.25, ...k, 1, 0.6); } if (B.n) { gl.useProgram(P.flat.p); gl.uniformMatrix4fv(P.flat.u.uVP, false, vp); gl.uniform1f(P.flat.u.uPx, this.mh / (2 * Math.tan(0.25))); gl.uniform1i(P.flat.u.uPt, 1); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.bindVertexArray(this.dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn.vb); gl.bufferData(gl.ARRAY_BUFFER, B.a, gl.STREAM_DRAW, 0, B.n); gl.drawArrays(gl.POINTS, 0, B.n / 8); gl.depthMask(true); gl.disable(gl.BLEND); }
+    gl.bindTexture(gl.TEXTURE_2D, this.mir); gl.generateMipmap(gl.TEXTURE_2D);
+  }
   frame(g, dt) {
-    const gl = this.gl, p = g.p, P = this.prog, L = g.light();
+    const gl = this.gl, p = g.p, P = this.prog, L = g.light(); this.zoom += (this.zoomTo - this.zoom) * (1 - Math.exp(-dt * 11)); if (Math.abs(this.zoomTo - this.zoom) < 0.002) this.zoom = this.zoomTo;
     // 화면은 몸의 회전이 아니라 가는 쪽·겨눈 쪽으로 천천히 치우친다. 고개를 돌릴 때마다 화면이 쏠리지 않는다
     const V = this.lean, lk = p.aiming ? 1.5 : Math.min(1.1, p.speed * 0.35), kl = g.reveal ? 1 : 1 - Math.exp(-dt * 2.6), dx = g.reveal ? Math.cos(p.a) * 0.9 : p.aiming ? Math.cos(p.a) * lk : p.mx * lk, dy = g.reveal ? Math.sin(p.a) * 0.9 : p.aiming ? Math.sin(p.a) * lk : p.my * lk; V[0] += ((p.dead ? 0 : dx) - V[0]) * kl; V[1] += ((p.dead ? 0 : dy) - V[1]) * kl; this.camera(p.x + V[0] + this.pan[0], p.y + V[1] + this.pan[1], dt); this.inK += ((g.inB >= 0 ? 1 : 0) - this.inK) * (1 - Math.exp(-dt * 3));
     // 시야: 각도별 도달 거리
@@ -251,26 +267,26 @@ export class Renderer {
     const lit = p.flash && p.batt > 0, fa = p.a, fpos = [p.x + Math.cos(fa) * 0.42 - Math.sin(fa) * 0.16, p.y + Math.sin(fa) * 0.42 + Math.cos(fa) * 0.16, 1.32 - p.crouchA * 0.3], fdir = [Math.cos(fa) * 0.993, Math.sin(fa) * 0.993, -0.115];
     const flashVP = mul(perspective(1.25, 1, 0.12, 20), lookAt(fpos, [fpos[0] + fdir[0], fpos[1] + fdir[1], fpos[2] + fdir[2]]));
     if (lit) depthPass(this.flashMap, flashVP, 18, true);
-    gl.disable(gl.POLYGON_OFFSET_FILL); this.lightPass(g);
+    gl.disable(gl.POLYGON_OFFSET_FILL); this.lightPass(g); this.mirror(g, L, boxes, chunks, chars, models);
 
     // 본 장면
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.viewport(0, 0, this.w, this.h); const f = L.fogCol; gl.clearColor(f[0] ** 0.45, f[1] ** 0.45, f[2] ** 0.45, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    [[this.noise, 0], [this.sign, 1], [this.vis, 2], [this.sunMap.t, 3], [this.flashMap.t, 4], [this.gmap, 5], [this.lm.t[0], 8], [this.lm.t[1], 9]].forEach(([t, i]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); [this.alb, this.nrm].forEach((t, i) => { gl.activeTexture(gl.TEXTURE6 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); }); gl.activeTexture(gl.TEXTURE0);
+    [[this.noise, 0], [this.sign, 1], [this.vis, 2], [this.sunMap.t, 3], [this.flashMap.t, 4], [this.gmap, 5], [this.lm.t[0], 8], [this.lm.t[1], 9], ...(this.q.n ? [[this.mir, 10]] : [])].forEach(([t, i]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); [this.alb, this.nrm].forEach((t, i) => { gl.activeTexture(gl.TEXTURE6 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); }); gl.activeTexture(gl.TEXTURE0);
     const flick = p.batt < 12 ? (Math.sin(g.now * 31) * Math.sin(g.now * 17) > -0.2 ? 1 : 0.35) : 1, s = this.project(p.x, p.y, 0.95), depth = s.w, px = this.w / this.cssW;
     const common = (pr) => {
       const u = pr.u; gl.useProgram(pr.p); gl.uniformMatrix4fv(u.uVP, false, this.vp); gl.uniformMatrix4fv(u.uSunVP, false, sunVP); gl.uniformMatrix4fv(u.uFlashVP, false, flashVP);
-      gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uSign, 1); gl.uniform1i(u.uVis, 2); gl.uniform1i(u.uSunMap, 3); gl.uniform1i(u.uFlashMap, 4); gl.uniform1i(u.uGround, 5); gl.uniform1i(u.uAlb, 6); gl.uniform1i(u.uNrm, 7); gl.uniform1i(u.uLA, 8); gl.uniform1i(u.uLB, 9); gl.uniform4fv(u.uLM, this.lmv);
+      gl.uniform1i(u.uNoise, 0); gl.uniform1i(u.uSign, 1); gl.uniform1i(u.uVis, 2); gl.uniform1i(u.uSunMap, 3); gl.uniform1i(u.uFlashMap, 4); gl.uniform1i(u.uGround, 5); gl.uniform1i(u.uAlb, 6); gl.uniform1i(u.uNrm, 7); gl.uniform1i(u.uLA, 8); gl.uniform1i(u.uLB, 9); gl.uniform4fv(u.uLM, this.lmv); gl.uniform1i(u.uMir, 10); gl.uniform3f(u.uMirK, 1 / this.w, 1 / this.h, this.mirK); gl.uniform1f(u.uGlow, 0);
       gl.uniform3fv(u.uEye, this.eye); gl.uniform3fv(u.uSunDir, L.dir); gl.uniform3fv(u.uSunCol, L.sun); gl.uniform3fv(u.uAmb, L.amb); gl.uniform3fv(u.uAmbIn, L.ambIn); gl.uniform3fv(u.uFlashPos, fpos); gl.uniform3fv(u.uFlashDir, fdir); gl.uniform3f(u.uPlayer, p.x, p.y, g.inB >= 0 ? 1 : 0); gl.uniform3fv(u.uFogCol, L.fogCol);
       gl.uniform1f(u.uFlashI, lit ? 6 * flick : 0); gl.uniform1f(u.uTime, g.now % 3600); gl.uniform1f(u.uFog, L.fog); gl.uniform1f(u.uWet, g.rain); gl.uniform1f(u.uViewR, L.viewR);
-      gl.uniform4f(u.uXray, s.x * px, (this.cssH - s.y) * px, this.h * 0.095 * Math.max(1, (12.5 * this.w) / (this.h * 9.6) < 1 ? 0.8 : 1), depth);
+      gl.uniform4f(u.uXray, s.x * px, (this.cssH - s.y) * px, this.h * 0.095 * this.zoom * Math.max(1, (12.5 * this.w) / (this.h * 9.6) < 1 ? 0.8 : 1), depth);
       gl.uniform1f(u.uReveal, 0); gl.uniform1f(u.uFade, 1); gl.uniform1f(u.uBlood, 0); gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0);
     };
     common(P.world); let u = P.world.u;
     gl.uniformMatrix4fv(u.uModel, false, I); 
-    gl.uniform1i(u.uKind, 1); for (const { m, i } of boxes) { gl.uniform1f(u.uReveal, this.reveal.get(i)); gl.uniform1f(u.uCut, open.get(i)?.cut ?? 0); this.draw(m.walls); } gl.uniform1f(u.uCut, 0);
+    gl.uniform1i(u.uKind, 1); for (const { m, i, b } of boxes) { gl.uniform1f(u.uGlow, b.sign !== undefined ? WT.signGlow(g, b) : 0); gl.uniform1f(u.uReveal, this.reveal.get(i)); gl.uniform1f(u.uCut, open.get(i)?.cut ?? 0); this.draw(m.walls); } gl.uniform1f(u.uCut, 0); gl.uniform1f(u.uGlow, 0);
     gl.uniform1f(u.uReveal, 0); gl.uniform1i(u.uKind, 6); for (const { m } of boxes) this.draw(m.inside);
     gl.uniform1i(u.uKind, 2); for (const { m, i } of boxes) { const v = this.reveal.get(i); if (v >= 1) continue; gl.uniform1f(u.uReveal, v); this.draw(m.roof); }
-    const doors = models.filter((m) => m.b !== undefined), things = models.filter((m) => m.b === undefined), put = (L) => { for (const m of L) { const wall = m.b !== undefined; gl.uniform1f(u.uCut, wall ? open.get(m.b)?.cut ?? 0 : 0); gl.uniform1i(u.uKind, wall ? 1 : 4); gl.uniform1f(u.uReveal, wall ? this.reveal.get(m.b) ?? 0 : 0); gl.uniform1f(u.uHit, m.hit ?? 0); gl.uniform1f(u.uCrack, m.crack ?? 0); gl.uniformMatrix4fv(u.uModel, false, m.mat); this.draw(m.m); } }, plain = () => { gl.uniform1f(u.uCut, 0); gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0); gl.uniform1f(u.uReveal, 0); gl.uniform1i(u.uKind, 0); gl.uniformMatrix4fv(u.uModel, false, I); };
+    const doors = models.filter((m) => m.b !== undefined), things = models.filter((m) => m.b === undefined), put = (L) => { for (const m of L) { const wall = m.b !== undefined; gl.uniform1f(u.uCut, wall ? open.get(m.b)?.cut ?? 0 : 0); gl.uniform1i(u.uKind, wall ? 1 : 4); gl.uniform1f(u.uReveal, wall ? this.reveal.get(m.b) ?? 0 : 0); gl.uniform1f(u.uHit, m.hit ?? 0); gl.uniform1f(u.uCrack, m.crack ?? 0); gl.uniform1f(u.uGlow, m.glow ?? 0); gl.uniform1f(u.uStyle, m.look ?? 0); gl.uniformMatrix4fv(u.uModel, false, m.mat); this.draw(m.m); } }, plain = () => { gl.uniform1f(u.uCut, 0); gl.uniform1f(u.uHit, 0); gl.uniform1f(u.uCrack, 0); gl.uniform1f(u.uGlow, 0); gl.uniform1f(u.uReveal, 0); gl.uniform1i(u.uKind, 0); gl.uniformMatrix4fv(u.uModel, false, I); };
     put(doors); plain(); for (const c of chunks) this.draw(c);
     this.outlines(common, chars, L); u = P.world.u; gl.useProgram(P.world.p); put(things); plain(); for (const c of chunks) this.draw(c.grass); this.draw(this.ground); // 넓은 땅은 마지막에 그려 가려진 곳의 계산을 아낀다
     // 핏자국과 발밑 그늘
@@ -313,6 +329,15 @@ export class Renderer {
     for (const d of g.drops) { const r = Math.hypot(d.x - p.x, d.y - p.y); if (r < 8 && g.canSee(d.x, d.y)) dot(d.x, d.y, 0.55, r, 8, [1, 0.78, 0.35], 0.15); }
     for (const c of g.world.containers) { if (c.searched || Math.abs(c.x - p.x) > 4 || Math.abs(c.y - p.y) > 4 || g.world.buildingAt(c.x, c.y) !== g.inB) continue; const r = Math.hypot(c.x - p.x, c.y - p.y); if (r < 4 && g.canSee(c.x, c.y)) dot(c.x, c.y, 1.1, r, 4, [0.92, 0.9, 0.8], 0.1); }
   }
+  /** 비: 땅에 붙은 자리로 떨어지는 빗줄기, 튀는 물, 처마 끝의 낙숫물. 등 가까이에서는 그 빛을 받는다 */
+  rainfall(g, L, tri, pts) {
+    const S = Math.min(44, this.ext * 2), n = Math.round([260, 850, 1400][this.q.n] * g.rain * Math.min(1.6, (S / 24) ** 1.4)), T = g.now % 3600, base = 0.3 + (1 - L.night) * 0.22, lamps = this.lit.filter((l) => l.halo), c = [0, 0, 0], q = this.drip ??= {}, roof = (i) => this.reveal.get(i) > 0.4;
+    const shade = (x, y, z) => { c[0] = base; c[1] = base; c[2] = base * 1.12; for (const l of lamps) { const d = Math.hypot(x - l.x, y - l.y, (z - l.z) * 0.8); if (d < 5) { const k = (1 - d / 5) ** 2 * 0.42; c[0] += l.c[0] * k; c[1] += l.c[1] * k; c[2] += l.c[2] * k; } } };
+    const line = (x, y, z, len, w, al) => { shade(x, y, z); const X = x + WT.WIND * len; tri.add(x - w, y + w, z, ...c, al); tri.add(x + w, y - w, z, ...c, al); tri.add(X + w * 0.5, y, z + len, ...c, 0); };
+    const splash = (x, y, z, k, s) => { shade(x, y, 0.3); const r = 0.03 + k * 0.1; for (let j = 0; j < 3; j++) { const a = j * 2.1 + x * 9; pts.add(x + Math.cos(a) * r, y + Math.sin(a) * r, z + 0.03 + Math.sin(k * 3.14) * 0.11 * s, c[0] * 1.3, c[1] * 1.3, c[2] * 1.3, 0.55 * (1 - k), 0.032 * s); } };
+    for (let i = 0; i < n; i++) { WT.drop(i, T, this.cam.x, this.cam.y, S, q); const b = g.world.buildingAt(q.x, q.y); if (b >= 0 && (roof(b) || q.z < 3.1)) continue; if (q.hit >= 0) splash(q.x, q.y, this.floorZ(g, q.x, q.y), q.hit, 1); else line(q.x + WT.WIND * q.z, q.y, q.z, 0.72, 0.008 + (i % 3) * 0.004, 0.42); }
+    for (const b of g.world.buildings) { if (Math.abs(b.x + b.w / 2 - this.cam.x) > S / 2 + b.w / 2 || Math.abs(b.y + b.h / 2 - this.cam.y) > S / 2 + b.h / 2 || roof(b.i)) continue; const m = Math.floor((b.w + b.h) * 1.6); for (let i = 0; i < m; i++) { const k = (T * (1.1 + (i * 0.37 % 0.5)) + i * 0.618) % 1; if ((i * 7 + b.i) % 5 > g.rain * 6) continue; const u = ((i * 0.6180339) % 1) * (b.w + b.h), x = u < b.w ? b.x + u : b.x + b.w + 0.45, y = u < b.w ? b.y + b.h + 0.45 : b.y + u - b.w, z = 2.74 * (1 - (k / 0.8) ** 2); if (k < 0.8) line(x, y, z, 0.16, 0.011, 0.5); else splash(x, y, 0.03, (k - 0.8) / 0.2, 1.25); } }
+  }
   /** 입자, 손전등 빛줄기, 소음 링, 비 */
   effects(g, L, fpos, fa, flick) {
     const gl = this.gl, P = this.prog.flat, [tri, pts, add, halo] = this.bufs, V = (a, ...v) => a.add(...v); tri.n = pts.n = add.n = halo.n = 0;
@@ -324,7 +349,7 @@ export class Renderer {
     if (L.night > 0.2) for (const l of this.lit) if (l.halo) { const c = l.c.map((v) => v * 0.4); V(halo, l.x, l.y, l.z, ...c, (0.14 + L.fog * 0.3) * L.night, l.halo * 2.2); if (l.z > 3) V(halo, l.x, l.y, l.z + 0.3, ...c, 0.95 * L.night, 0.55); }
     this.arc(g, tri);
     for (const q of g.parts) { const k = q.t / q.T; pts.add(q.x, q.y, q.z, q.c[0], q.c[1], q.c[2], q.o * (q.grow ? (1 - k) * Math.min(1, k * 5) : 1 - k * k), q.s * (1 + (q.grow ?? 0) * k)); }
-    if (g.rain > 0.05 && g.inB < 0) for (let i = 0, n = 260 * g.rain; i < n; i++) { const x = this.cam.x + ((i * 7.31 + 3) % 22) - 11, y = this.cam.y + ((i * 4.77) % 22) - 11, z = 8 - ((g.now * 13 + i * 1.73) % 8), c = 0.35 * (0.4 + (1 - L.night) * 0.6), w = 0.008; tri.add(x - w, y + w, z, c, c, c * 1.1, 0.35); tri.add(x + w, y - w, z, c, c, c * 1.1, 0.35); tri.add(x + 0.03, y, z + 0.5, c, c, c * 1.1, 0); }
+    if (g.rain > 0.05) this.rainfall(g, L, tri, pts);
     gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, this.vp); gl.uniform1f(P.u.uPx, this.h / (2 * Math.tan(0.25))); gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(this.dyn.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.dyn.vb);
     const run = (a, mode, pt, dst) => { if (!a.n) return; gl.blendFuncSeparate(gl.SRC_ALPHA, dst, dst === gl.ONE && a === halo ? gl.ONE : gl.ZERO, gl.ONE); gl.uniform1i(P.u.uPt, pt); gl.bufferData(gl.ARRAY_BUFFER, a.a, gl.STREAM_DRAW, 0, a.n); gl.drawArrays(mode, 0, a.n / 8); };
     run(tri, gl.TRIANGLES, 0, gl.ONE_MINUS_SRC_ALPHA); run(pts, gl.POINTS, 1, gl.ONE_MINUS_SRC_ALPHA); run(add, gl.TRIANGLES, 0, gl.ONE); run(halo, gl.POINTS, 1, gl.ONE); this.marks(g, pts); gl.disable(gl.DEPTH_TEST); run(pts, gl.POINTS, 1, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
