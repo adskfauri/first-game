@@ -12,5 +12,11 @@
     "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }, { "name": "PROFILE", "class_name": "ProfileDO" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }, { "tag": "v2", "new_sqlite_classes": ["ProfileDO"] }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // 브랜치 미리보기(wrangler preview)에 필요하다. 미리보기마다 별도 저장소가 생겨 실제 기록과 섞이지 않는다
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }, { "name": "PROFILE", "class_name": "ProfileDO" }]
+    }
+  }
 }
